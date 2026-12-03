@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
+
+## [1.2.0]
+
+### New
+- **Swipe actions in the call log:** swipe a call to the right to call, to the left to message.
+- **Message options:** send an SMS or WhatsApp message, pick from **quick texts** (ready-made messages you can edit), copy or share the number, or add it to your contacts. Open them by swiping left or long-pressing a call.
+- **Contact history:** tap the round icon next to a call to see every call with that person, plus totals for calls, missed calls and talk time.
+- **Settings page:** phone role, theme (light / dark / system), sync when the app opens, swipe options, WhatsApp country code, quick texts and updates.
+- **About page:** version, what's new, source code, report a problem, privacy, license and libraries.
+- **In-app updates:** Call Sync checks GitHub for new versions, shows what's new, and downloads and installs the update for you.
+
+### Changed
+- The ⋮ menu is replaced by a ⚙️ Settings button on both host and receiver phones.
+- Call Sync is now open source under the MIT License.
+
+## [1.1.0]
+
+### New
+- **Host and receiver roles:** choose what each phone does on first launch.
+- **Receiver call log:** paste a Google Sheets share link to see the host's calls, grouped by day, with search, filters, a Sync button, pull-to-refresh and tap-to-dial. Works offline with the last download.
+- Signed releases on GitHub.
+
+### Changed
+- The daily upload only runs on host phones.
+
+## [1.0.0]
+
+### New
+- Reads the phone's call log every day and keeps one Excel, CSV or PDF file with the full call history in a folder you choose.
+- Optional upload of new calls to a Google Sheet through a small Apps Script.
+- Keeps its own copy of every call, so the file keeps calls Android has already removed from its log.
