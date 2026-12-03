@@ -1,17 +1,8 @@
 package com.callsync.app.ui
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.text.format.DateUtils
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,23 +13,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,20 +46,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.callsync.app.data.Settings
+import com.callsync.app.data.SwipeLeftAction
 import com.callsync.app.remote.RemoteCall
 import com.callsync.app.remote.RemoteCall.Kind
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private enum class Filter(val label: String, val matches: (Kind) -> Boolean) {
@@ -81,37 +64,52 @@ private enum class Filter(val label: String, val matches: (Kind) -> Boolean) {
     OUTGOING("Outgoing", { it == Kind.OUTGOING }),
 }
 
-private val MISSED_RED = Color(0xFFD32F2F)
-private val INCOMING_GREEN = Color(0xFF2E7D32)
-
 @Composable
-fun ReceiverScreen(onSwitchRole: () -> Unit, vm: ReceiverViewModel = viewModel()) {
-    var editingLink by rememberSaveable { mutableStateOf(false) }
-
+fun ReceiverScreen(
+    vm: ReceiverViewModel,
+    banner: @Composable () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenContact: (String) -> Unit,
+    onEditQuickTexts: () -> Unit,
+) {
     // Pull new calls whenever the app is opened or brought back to the screen.
     LifecycleResumeEffect(Unit) {
         vm.syncIfStale()
         onPauseOrDispose { }
     }
-
-    if (vm.link.isEmpty() || editingLink) {
-        ConnectScreen(
-            vm = vm,
-            canCancel = vm.link.isNotEmpty(),
-            onDone = { editingLink = false },
-            onSwitchRole = onSwitchRole,
-        )
+    if (vm.link.isEmpty()) {
+        ConnectScreen(vm = vm, onDone = {}, onBack = null, onOpenSettings = onOpenSettings, banner = banner)
     } else {
-        CallLogScreen(vm = vm, onChangeLink = { editingLink = true }, onSwitchRole = onSwitchRole)
+        CallLogScreen(vm, banner, onOpenSettings, onOpenContact, onEditQuickTexts)
     }
 }
 
+/** Paste the Google Sheets share link. Used on first start and from Settings → Google Sheet link. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConnectScreen(vm: ReceiverViewModel, canCancel: Boolean, onDone: () -> Unit, onSwitchRole: () -> Unit) {
+fun ConnectScreen(
+    vm: ReceiverViewModel,
+    onDone: () -> Unit,
+    onBack: (() -> Unit)?,
+    onOpenSettings: (() -> Unit)?,
+    banner: @Composable () -> Unit = {},
+) {
     var text by rememberSaveable { mutableStateOf(vm.link) }
     val clipboard = LocalClipboardManager.current
 
-    Scaffold { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (onBack == null) "Call Sync" else "Google Sheet link", fontWeight = FontWeight.Bold) },
+                navigationIcon = {
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                },
+                actions = {
+                    if (onOpenSettings != null) IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Settings") }
+                },
+            )
+        },
+    ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -120,13 +118,7 @@ private fun ConnectScreen(vm: ReceiverViewModel, canCancel: Boolean, onDone: () 
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Call Sync", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("Receiver phone", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
-                RoleMenu(switchTo = "host", onSwitchRole = onSwitchRole)
-            }
+            banner()
             Section("Connect a Google Sheet") {
                 Text("On the host's Google Sheet:", style = MaterialTheme.typography.bodyMedium)
                 Text(
@@ -153,7 +145,6 @@ private fun ConnectScreen(vm: ReceiverViewModel, canCancel: Boolean, onDone: () 
                         Text("Connect")
                     }
                     OutlinedButton(onClick = { clipboard.getText()?.text?.let { text = it; vm.error = null } }) { Text("Paste") }
-                    if (canCancel) TextButton(onClick = { vm.error = null; onDone() }) { Text("Cancel") }
                 }
             }
             Text(
@@ -167,10 +158,20 @@ private fun ConnectScreen(vm: ReceiverViewModel, canCancel: Boolean, onDone: () 
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun CallLogScreen(vm: ReceiverViewModel, onChangeLink: () -> Unit, onSwitchRole: () -> Unit) {
+private fun CallLogScreen(
+    vm: ReceiverViewModel,
+    banner: @Composable () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenContact: (String) -> Unit,
+    onEditQuickTexts: () -> Unit,
+) {
     val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    val swipe = remember { settings.swipeActions }
+    val swipeLeft = remember { settings.swipeLeftAction }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
 
     val shown = remember(vm.calls, query, filter) {
         val q = query.trim().lowercase(Locale.getDefault())
@@ -186,6 +187,12 @@ private fun CallLogScreen(vm: ReceiverViewModel, onChangeLink: () -> Unit, onSwi
     }
     val days = remember(shown) { shown.groupBy { it.date?.toString() ?: it.dateText } }
 
+    fun swipeMessage(call: RemoteCall) = when (swipeLeft) {
+        SwipeLeftAction.OPTIONS -> sheetCall = call
+        SwipeLeftAction.SMS -> Actions.sms(context, call.number)
+        SwipeLeftAction.WHATSAPP -> Actions.whatsapp(context, call.number)
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -193,7 +200,7 @@ private fun CallLogScreen(vm: ReceiverViewModel, onChangeLink: () -> Unit, onSwi
                     Column {
                         Text("Call Log", fontWeight = FontWeight.Bold)
                         Text(
-                            subtitle(vm.calls.size, vm.lastFetch),
+                            updatedLabel(vm.calls.size, vm.lastFetch),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -209,14 +216,13 @@ private fun CallLogScreen(vm: ReceiverViewModel, onChangeLink: () -> Unit, onSwi
                         Spacer(Modifier.width(6.dp))
                         Text("Sync")
                     }
-                    RoleMenu(switchTo = "host", onSwitchRole = onSwitchRole) { close ->
-                        DropdownMenuItem(text = { Text("Change sheet link") }, onClick = { close(); onChangeLink() })
-                    }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
                 },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.padding(horizontal = 16.dp)) { banner() }
             vm.error?.let { message ->
                 Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,177 +258,37 @@ private fun CallLogScreen(vm: ReceiverViewModel, onChangeLink: () -> Unit, onSwi
                     if (shown.isEmpty()) {
                         item {
                             Text(
-                                when {
-                                    vm.calls.isEmpty() -> "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
-                                    else -> "No calls match."
-                                },
+                                if (vm.calls.isEmpty()) "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
+                                else "No calls match.",
                                 Modifier.padding(24.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
-                    days.forEach { (key, calls) ->
-                        stickyHeader(key = "h_$key") { DayHeader(calls) }
-                        items(calls) { call -> CallRow(call, context) }
+                    days.forEach { (day, calls) ->
+                        stickyHeader(key = "h_$day") { DayHeader(calls) }
+                        itemsIndexed(calls, key = { i, _ -> "${day}_$i" }) { _, call ->
+                            CallRow(
+                                call = call,
+                                swipe = swipe,
+                                onOpenContact = { onOpenContact(call.contactKey) },
+                                onShowActions = { sheetCall = call },
+                                onSwipeMessage = { swipeMessage(call) },
+                            )
+                        }
                     }
                 }
             }
         }
     }
-}
 
-@Composable
-private fun DayHeader(calls: List<RemoteCall>) {
-    val first = calls.first()
-    val missed = calls.count { it.kind == Kind.MISSED }
-    val talk = calls.sumOf { it.durationSec }
-    val stats = buildList {
-        add("${calls.size} call${if (calls.size == 1) "" else "s"}")
-        if (missed > 0) add("$missed missed")
-        if (talk > 0) add("talk ${formatTalk(talk)}")
-    }.joinToString(" · ")
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                dayLabel(first.date, first.dateText),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            Text(stats, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CallRow(call: RemoteCall, context: Context) {
-    var menu by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
-    val missed = call.kind == Kind.MISSED || call.kind == Kind.REJECTED
-
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    onClick = { if (call.dialable) dial(context, call.number) else menu = true },
-                    onLongClick = { menu = true },
-                )
-                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TypeBadge(call.kind)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(
-                    call.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = if (missed) MISSED_RED else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val detail = listOfNotNull(
-                    call.number.takeIf { call.name.isNotBlank() },
-                    call.type.ifBlank { null },
-                ).joinToString(" · ")
-                Text(
-                    detail,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(timeLabel(context, call), style = MaterialTheme.typography.bodySmall)
-                if (call.durationSec > 0) {
-                    Text(
-                        formatTalk(call.durationSec),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            IconButton(onClick = { dial(context, call.number) }, enabled = call.dialable) {
-                Icon(Icons.Default.Call, contentDescription = "Call ${call.title}", tint = if (call.dialable) MaterialTheme.colorScheme.primary else Color.Gray)
-            }
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (call.dialable) {
-                DropdownMenuItem(text = { Text("Call ${call.number}") }, onClick = { menu = false; dial(context, call.number) })
-                DropdownMenuItem(text = { Text("Send SMS") }, onClick = { menu = false; sms(context, call.number) })
-            }
-            DropdownMenuItem(text = { Text("Copy number") }, onClick = {
-                menu = false
-                clipboard.setText(AnnotatedString(call.number))
-                Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show()
-            })
-        }
-    }
-    HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-}
-
-@Composable
-private fun TypeBadge(kind: Kind) {
-    val (symbol, color) = when (kind) {
-        Kind.INCOMING -> "↙" to INCOMING_GREEN
-        Kind.OUTGOING -> "↗" to MaterialTheme.colorScheme.primary
-        Kind.MISSED -> "↙" to MISSED_RED
-        Kind.REJECTED -> "⊘" to MISSED_RED
-        Kind.OTHER -> "•" to Color.Gray
-    }
-    Box(
-        Modifier.size(40.dp).background(color.copy(alpha = 0.12f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(symbol, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-private fun dayLabel(date: LocalDate?, fallback: String): String {
-    if (date == null) return fallback.ifBlank { "Unknown date" }
-    val today = LocalDate.now()
-    return when {
-        date == today -> "Today"
-        date == today.minusDays(1) -> "Yesterday"
-        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
-        else -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault()))
-    }
-}
-
-private fun timeLabel(context: Context, call: RemoteCall): String {
-    val t = call.time ?: return call.timeText
-    val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
-    return t.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
-}
-
-private fun formatTalk(sec: Long): String = when {
-    sec >= 3600 -> "${sec / 3600}h ${(sec % 3600) / 60}m"
-    sec >= 60 -> "${sec / 60}m ${sec % 60}s"
-    else -> "${sec}s"
-}
-
-private fun subtitle(count: Int, lastFetch: Long): String {
-    val calls = String.format(Locale.getDefault(), "%,d calls", count)
-    if (lastFetch == 0L) return calls
-    val ago = DateUtils.getRelativeTimeSpanString(lastFetch, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-    return "$calls · updated $ago"
-}
-
-/** Opens the phone app with the number filled in; the user presses call. */
-private fun dial(context: Context, number: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No phone app found", Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun sms(context: Context, number: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "No messaging app found", Toast.LENGTH_SHORT).show()
+    sheetCall?.let { call ->
+        ActionsSheet(
+            call = call,
+            callCount = remember(call, vm.calls) { vm.callsWith(call.contactKey).size },
+            onDismiss = { sheetCall = null },
+            onOpenHistory = { onOpenContact(call.contactKey) },
+            onEditQuickTexts = onEditQuickTexts,
+        )
     }
 }

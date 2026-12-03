@@ -3,8 +3,21 @@ package com.callsync.app.data
 import android.content.Context
 import androidx.core.content.edit
 import com.callsync.app.export.ExportFormat
+import org.json.JSONArray
 
 enum class Role { HOST, RECEIVER }
+
+enum class ThemeMode(val label: String) { SYSTEM("System default"), LIGHT("Light"), DARK("Dark") }
+
+/** How a message is sent from the receiver's call log. */
+enum class Messenger(val label: String) { SMS("SMS"), WHATSAPP("WhatsApp") }
+
+/** What swiping a call to the left does. */
+enum class SwipeLeftAction(val label: String) {
+    OPTIONS("Show message options"),
+    SMS("Open SMS"),
+    WHATSAPP("Open WhatsApp"),
+}
 
 class Settings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -23,6 +36,56 @@ class Settings(context: Context) {
     var receiverLastFetch: Long
         get() = prefs.getLong("receiver_last_fetch", 0L)
         set(v) = prefs.edit { putLong("receiver_last_fetch", v) }
+
+    var theme: ThemeMode
+        get() = enumPref("theme", ThemeMode.SYSTEM)
+        set(v) = prefs.edit { putString("theme", v.name) }
+
+    /** Receiver: download new calls when the app is opened. */
+    var receiverSyncOnOpen: Boolean
+        get() = prefs.getBoolean("receiver_sync_on_open", true)
+        set(v) = prefs.edit { putBoolean("receiver_sync_on_open", v) }
+
+    /** Receiver: swipe right to call, swipe left to message. */
+    var swipeActions: Boolean
+        get() = prefs.getBoolean("swipe_actions", true)
+        set(v) = prefs.edit { putBoolean("swipe_actions", v) }
+
+    var swipeLeftAction: SwipeLeftAction
+        get() = enumPref("swipe_left", SwipeLeftAction.OPTIONS)
+        set(v) = prefs.edit { putString("swipe_left", v.name) }
+
+    /** Last messenger chosen in the message options. */
+    var messenger: Messenger
+        get() = enumPref("messenger", Messenger.SMS)
+        set(v) = prefs.edit { putString("messenger", v.name) }
+
+    /** Country calling code (e.g. "+91") added to local numbers for WhatsApp. Empty = not set. */
+    var countryCode: String
+        get() = prefs.getString("country_code", null).orEmpty()
+        set(v) = prefs.edit { putString("country_code", v.trim()) }
+
+    val hasCountryCode: Boolean get() = prefs.contains("country_code")
+
+    /** Ready-made messages offered in the message options. */
+    var quickTexts: List<String>
+        get() = prefs.getString("quick_texts", null)?.let { json ->
+            runCatching { JSONArray(json).let { a -> List(a.length()) { a.getString(it) } } }.getOrNull()
+        } ?: DEFAULT_QUICK_TEXTS
+        set(v) = prefs.edit { putString("quick_texts", JSONArray(v.map { it.trim() }.filter { it.isNotEmpty() }).toString()) }
+
+    fun resetQuickTexts() = prefs.edit { remove("quick_texts") }
+
+    var autoUpdateCheck: Boolean
+        get() = prefs.getBoolean("auto_update_check", true)
+        set(v) = prefs.edit { putBoolean("auto_update_check", v) }
+
+    var lastUpdateCheck: Long
+        get() = prefs.getLong("last_update_check", 0L)
+        set(v) = prefs.edit { putLong("last_update_check", v) }
+
+    private inline fun <reified T : Enum<T>> enumPref(key: String, default: T): T =
+        prefs.getString(key, null)?.let { name -> enumValues<T>().firstOrNull { it.name == name } } ?: default
 
     /** Folder picked with the system file picker (a tree URI), or null to keep the file inside the app only. */
     var folderUri: String?
@@ -75,4 +138,13 @@ class Settings(context: Context) {
 
     private fun sanitize(name: String): String =
         name.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "CallRecords" }
+
+    companion object {
+        val DEFAULT_QUICK_TEXTS = listOf(
+            "Sorry, I missed your call. I'll call you back soon.",
+            "I'm busy right now. I'll call you later.",
+            "Please call me when you're free.",
+            "Can you send me the details here?",
+        )
+    }
 }

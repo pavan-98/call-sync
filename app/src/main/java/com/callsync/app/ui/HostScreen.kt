@@ -26,7 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -69,7 +69,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HostScreen(onSwitchRole: () -> Unit) {
+fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val sync = remember { SyncManager(context) }
@@ -133,8 +133,9 @@ fun HostScreen(onSwitchRole: () -> Unit) {
                     Text("Call Sync", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text("Host phone", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 }
-                RoleMenu(switchTo = "receiver", onSwitchRole = onSwitchRole)
+                IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
             }
+            banner()
             Text(
                 "Keeps one file with all your call records and updates it every day.",
                 style = MaterialTheme.typography.bodyMedium,

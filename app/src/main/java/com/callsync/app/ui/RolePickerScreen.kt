@@ -54,7 +54,7 @@ fun RolePickerScreen(onChoose: (Role) -> Unit) {
                 onClick = { onChoose(Role.RECEIVER) },
             )
             Text(
-                "You can change this later from the ⋮ menu.",
+                "You can change this later in Settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -26,6 +26,9 @@ data class RemoteCall(
 
     val title: String get() = name.ifBlank { number }
 
+    /** Same value for every call with this person, however the number was written. */
+    val contactKey: String get() = com.callsync.app.contact.PhoneNumbers.key(number)
+
     enum class Kind {
         INCOMING, OUTGOING, MISSED, REJECTED, OTHER;
 

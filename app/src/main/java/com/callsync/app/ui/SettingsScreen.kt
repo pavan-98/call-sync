@@ -1,0 +1,290 @@
+package com.callsync.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.callsync.app.data.Role
+import com.callsync.app.data.Settings
+import com.callsync.app.data.SwipeLeftAction
+import com.callsync.app.data.ThemeMode
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    appVm: AppViewModel,
+    receiverVm: ReceiverViewModel,
+    onBack: () -> Unit,
+    onRoleChanged: () -> Unit,
+    onChangeSheetLink: () -> Unit,
+    onOpenQuickTexts: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
+    val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    var syncOnOpen by remember { mutableStateOf(settings.receiverSyncOnOpen) }
+    var swipe by remember { mutableStateOf(settings.swipeActions) }
+    var swipeLeft by remember { mutableStateOf(settings.swipeLeftAction) }
+    var countryCode by remember { mutableStateOf(settings.countryCode) }
+    var autoUpdate by remember { mutableStateOf(settings.autoUpdateCheck) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            GroupTitle("General")
+            SettingRow(
+                title = "Phone role",
+                summary = when (appVm.role) {
+                    Role.HOST -> "Host: uploads this phone's calls"
+                    Role.RECEIVER -> "Receiver: shows calls from a shared sheet"
+                    null -> "Not chosen"
+                },
+                icon = Icons.Default.Phone,
+                onClick = { dialog = "role" },
+            )
+            SettingRow("Theme", appVm.theme.label, Icons.Default.Star, onClick = { dialog = "theme" })
+
+            if (appVm.role == Role.RECEIVER) {
+                HorizontalDivider(Modifier.padding(top = 8.dp))
+                GroupTitle("Call log")
+                SettingRow(
+                    title = "Google Sheet link",
+                    summary = if (receiverVm.link.isEmpty()) "Not connected"
+                    else String.format(Locale.getDefault(), "Connected · %,d calls", receiverVm.calls.size),
+                    icon = Icons.AutoMirrored.Filled.List,
+                    onClick = onChangeSheetLink,
+                )
+                SwitchRow(
+                    title = "Sync when the app opens",
+                    summary = "Download new calls every time you open Call Sync",
+                    icon = Icons.Default.Refresh,
+                    checked = syncOnOpen,
+                    onChange = { syncOnOpen = it; settings.receiverSyncOnOpen = it },
+                )
+                SwitchRow(
+                    title = "Swipe actions",
+                    summary = "Swipe a call right to call, left to message",
+                    checked = swipe,
+                    onChange = { swipe = it; settings.swipeActions = it },
+                )
+                SettingRow(
+                    title = "Swipe left",
+                    summary = swipeLeft.label,
+                    enabled = swipe,
+                    onClick = { dialog = "swipe" },
+                )
+                SettingRow(
+                    title = "Country code for WhatsApp",
+                    summary = countryCode.ifEmpty { "Not set: needed for numbers without a + code" },
+                    onClick = { dialog = "country" },
+                )
+                SettingRow(
+                    title = "Quick texts",
+                    summary = "${settings.quickTexts.size} ready-made messages",
+                    icon = AppIcons.Message,
+                    onClick = onOpenQuickTexts,
+                )
+                if (receiverVm.link.isNotEmpty()) {
+                    SettingRow(
+                        title = "Disconnect sheet",
+                        summary = "Remove the link and the downloaded calls from this phone",
+                        icon = Icons.Default.Delete,
+                        onClick = { dialog = "disconnect" },
+                    )
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+            GroupTitle("Updates")
+            SwitchRow(
+                title = "Check for updates automatically",
+                summary = "Look for a new version on GitHub when the app opens",
+                icon = AppIcons.Download,
+                checked = autoUpdate,
+                onChange = { autoUpdate = it; Settings(context).autoUpdateCheck = it },
+            )
+            SettingRow(
+                title = if (appVm.update != null) "Update to version ${appVm.update!!.version}" else "Check for updates now",
+                summary = appVm.checkMessage ?: "Installed version: ${appVm.currentVersion}",
+                onClick = { if (appVm.update != null) appVm.showUpdateDialog = true else appVm.check(manual = true) },
+                trailing = if (appVm.checking) ({ CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) else null,
+            )
+
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+            GroupTitle("About")
+            SettingRow("About Call Sync", "Version ${appVm.currentVersion}", Icons.Default.Info, onClick = onOpenAbout)
+        }
+    }
+
+    when (dialog) {
+        "role" -> ChoiceDialog(
+            title = "Phone role",
+            options = listOf(Role.HOST to "Host: upload this phone's calls", Role.RECEIVER to "Receiver: show calls from a sheet"),
+            selected = appVm.role,
+            note = "Switching a host to receiver stops its daily upload. Your settings are kept.",
+            onDismiss = { dialog = null },
+            onSelect = {
+                dialog = null
+                if (it != appVm.role) {
+                    appVm.changeRole(it)
+                    onRoleChanged()
+                }
+            },
+        )
+        "theme" -> ChoiceDialog(
+            title = "Theme",
+            options = ThemeMode.entries.map { it to it.label },
+            selected = appVm.theme,
+            onDismiss = { dialog = null },
+            onSelect = { appVm.changeTheme(it); dialog = null },
+        )
+        "swipe" -> ChoiceDialog(
+            title = "Swipe left",
+            options = SwipeLeftAction.entries.map { it to it.label },
+            selected = swipeLeft,
+            onDismiss = { dialog = null },
+            onSelect = { swipeLeft = it; settings.swipeLeftAction = it; dialog = null },
+        )
+        "country" -> TextDialog(
+            title = "Country code",
+            label = "e.g. +91",
+            initial = countryCode,
+            note = "Added to numbers that don't start with + when opening WhatsApp.",
+            keyboard = KeyboardType.Phone,
+            onDismiss = { dialog = null },
+            onSave = { value ->
+                val digits = value.filter { it.isDigit() }
+                val code = if (digits.isEmpty()) "" else "+$digits"
+                countryCode = code
+                settings.countryCode = code
+                dialog = null
+            },
+        )
+        "disconnect" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Disconnect sheet?") },
+            text = { Text("The link and the downloaded calls are removed from this phone. The Google Sheet itself isn't changed.") },
+            confirmButton = { TextButton(onClick = { receiverVm.disconnect(); dialog = null; onBack() }) { Text("Disconnect") } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+fun <T> ChoiceDialog(
+    title: String,
+    options: List<Pair<T, String>>,
+    selected: T?,
+    note: String? = null,
+    onDismiss: () -> Unit,
+    onSelect: (T) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { (value, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = value == selected, onClick = { onSelect(value) }, role = SemanticsRole.RadioButton)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = value == selected, onClick = null)
+                        Text(label, Modifier.padding(start = 12.dp))
+                    }
+                }
+                if (note != null) {
+                    Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun TextDialog(
+    title: String,
+    label: String,
+    initial: String,
+    note: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text(label) },
+                    singleLine = singleLine,
+                    minLines = if (singleLine) 1 else 3,
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+

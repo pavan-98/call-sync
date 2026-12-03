@@ -1,0 +1,286 @@
+package com.callsync.app.ui
+
+import android.content.Context
+import android.os.SystemClock
+import android.text.format.DateUtils
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.callsync.app.remote.RemoteCall
+import com.callsync.app.remote.RemoteCall.Kind
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+val MISSED_RED = Color(0xFFD32F2F)
+val INCOMING_GREEN = Color(0xFF2E7D32)
+val SWIPE_CALL_GREEN = Color(0xFF2E7D32)
+val SWIPE_MESSAGE_BLUE = Color(0xFF1565C0)
+
+/** Day heading with that day's totals. */
+@Composable
+fun DayHeader(calls: List<RemoteCall>) {
+    val first = calls.first()
+    val missed = calls.count { it.kind == Kind.MISSED }
+    val talk = calls.sumOf { it.durationSec }
+    val stats = buildList {
+        add("${calls.size} call${if (calls.size == 1) "" else "s"}")
+        if (missed > 0) add("$missed missed")
+        if (talk > 0) add("talk ${formatTalk(talk)}")
+    }.joinToString(" · ")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dayLabel(first.date, first.dateText),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(stats, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * One call. Tap: dial. Long-press: actions sheet. Tap the round icon: that person's history.
+ * Swipe right: call. Swipe left: message (when [swipe] is on).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun CallRow(
+    call: RemoteCall,
+    swipe: Boolean,
+    onOpenContact: (() -> Unit)?,
+    onShowActions: () -> Unit,
+    onSwipeMessage: () -> Unit,
+    showDate: Boolean = false,
+) {
+    val context = LocalContext.current
+    SwipeToAct(
+        enabled = swipe && call.dialable,
+        onSwipeRight = { Actions.dial(context, call.number) },
+        onSwipeLeft = onSwipeMessage,
+    ) {
+        val missed = call.kind == Kind.MISSED || call.kind == Kind.REJECTED
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = { if (call.dialable) Actions.dial(context, call.number) else onShowActions() },
+                    onLongClick = onShowActions,
+                )
+                .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TypeBadge(call.kind, onClick = onOpenContact)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(
+                    call.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = if (missed) MISSED_RED else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val detail = listOfNotNull(
+                    call.number.takeIf { call.name.isNotBlank() },
+                    call.type.ifBlank { null },
+                ).joinToString(" · ")
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    if (showDate) dayLabel(call.date, call.dateText) + ", " + timeLabel(context, call) else timeLabel(context, call),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (call.durationSec > 0) {
+                    Text(
+                        formatTalk(call.durationSec),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = { Actions.dial(context, call.number) }, enabled = call.dialable) {
+                Icon(
+                    Icons.Default.Call,
+                    contentDescription = "Call ${call.title}",
+                    tint = if (call.dialable) MaterialTheme.colorScheme.primary else Color.Gray,
+                )
+            }
+        }
+    }
+    HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+}
+
+/** Swipe right / left to trigger an action; the row always springs back. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeToAct(
+    enabled: Boolean,
+    onSwipeRight: () -> Unit,
+    onSwipeLeft: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!enabled) {
+        Surface(color = MaterialTheme.colorScheme.surface) { content() }
+        return
+    }
+    val haptic = LocalHapticFeedback.current
+    val right by rememberUpdatedState(onSwipeRight)
+    val left by rememberUpdatedState(onSwipeLeft)
+    var lastAction by remember { mutableLongStateOf(0L) }
+    val state = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            val now = SystemClock.uptimeMillis()
+            if (value != SwipeToDismissBoxValue.Settled && now - lastAction > 800) {
+                lastAction = now
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                if (value == SwipeToDismissBoxValue.StartToEnd) right() else left()
+            }
+            false // never dismiss: spring back
+        },
+        positionalThreshold = { width -> width * 0.3f },
+    )
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = { SwipeBackground(state.dismissDirection) },
+    ) {
+        Surface(color = MaterialTheme.colorScheme.surface) { content() }
+    }
+}
+
+@Composable
+private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
+    val (color, align, label) = when (direction) {
+        SwipeToDismissBoxValue.StartToEnd -> Triple(SWIPE_CALL_GREEN, Alignment.CenterStart, "Call")
+        SwipeToDismissBoxValue.EndToStart -> Triple(SWIPE_MESSAGE_BLUE, Alignment.CenterEnd, "Message")
+        SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, Alignment.Center, "")
+    }
+    Box(Modifier.fillMaxSize().background(color).padding(horizontal = 24.dp), contentAlignment = align) {
+        if (label.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (direction == SwipeToDismissBoxValue.EndToStart) Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Icon(
+                    if (direction == SwipeToDismissBoxValue.StartToEnd) Icons.Default.Call else AppIcons.Message,
+                    contentDescription = null,
+                    tint = Color.White,
+                )
+                if (direction == SwipeToDismissBoxValue.StartToEnd) Text(label, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** Round icon showing the call direction; tapping it opens the person's history. */
+@Composable
+fun TypeBadge(kind: Kind, onClick: (() -> Unit)? = null) {
+    val (symbol, color) = kindStyle(kind)
+    Box(
+        Modifier
+            .size(40.dp)
+            .background(color.copy(alpha = 0.12f), CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(symbol, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Large round avatar with the contact's initial. */
+@Composable
+fun Avatar(title: String, size: Int = 64) {
+    val initial = title.firstOrNull { it.isLetter() }?.uppercase() ?: "#"
+    Box(
+        Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = (size / 2.4).sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun kindStyle(kind: Kind): Pair<String, Color> = when (kind) {
+    Kind.INCOMING -> "↙" to INCOMING_GREEN
+    Kind.OUTGOING -> "↗" to MaterialTheme.colorScheme.primary
+    Kind.MISSED -> "↙" to MISSED_RED
+    Kind.REJECTED -> "⊘" to MISSED_RED
+    Kind.OTHER -> "•" to Color.Gray
+}
+
+fun dayLabel(date: LocalDate?, fallback: String): String {
+    if (date == null) return fallback.ifBlank { "Unknown date" }
+    val today = LocalDate.now()
+    return when {
+        date == today -> "Today"
+        date == today.minusDays(1) -> "Yesterday"
+        date.year == today.year -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+        else -> date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy", Locale.getDefault()))
+    }
+}
+
+fun timeLabel(context: Context, call: RemoteCall): String {
+    val t = call.time ?: return call.timeText
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
+    return t.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}
+
+fun formatTalk(sec: Long): String = when {
+    sec >= 3600 -> "${sec / 3600}h ${(sec % 3600) / 60}m"
+    sec >= 60 -> "${sec / 60}m ${sec % 60}s"
+    else -> "${sec}s"
+}
+
+fun updatedLabel(count: Int, lastFetch: Long): String {
+    val calls = String.format(Locale.getDefault(), "%,d calls", count)
+    if (lastFetch == 0L) return calls
+    val ago = DateUtils.getRelativeTimeSpanString(lastFetch, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+    return "$calls · updated $ago"
+}
+

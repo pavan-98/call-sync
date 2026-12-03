@@ -52,8 +52,11 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called when the app comes to the foreground: pull new calls if the list is more than a minute old. */
     fun syncIfStale() {
-        if (link.isNotEmpty() && System.currentTimeMillis() - lastFetch > 60_000) sync()
+        if (settings.receiverSyncOnOpen && link.isNotEmpty() && System.currentTimeMillis() - lastFetch > 60_000) sync()
     }
+
+    /** All calls with the same person, newest first. */
+    fun callsWith(contactKey: String): List<RemoteCall> = calls.filter { it.contactKey == contactKey }
 
     fun disconnect() {
         repo.clear()

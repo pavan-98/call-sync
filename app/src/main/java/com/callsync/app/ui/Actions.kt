@@ -1,0 +1,100 @@
+package com.callsync.app.ui
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.ContactsContract
+import android.provider.Settings as AndroidSettings
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import com.callsync.app.contact.PhoneNumbers
+import com.callsync.app.data.Messenger
+import com.callsync.app.data.Settings
+import java.io.File
+
+/** Things the call log can do with a number, by handing over to the phone's own apps. */
+object Actions {
+    /** Opens the phone app with the number filled in; the user presses call. */
+    fun dial(context: Context, number: String) =
+        start(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))), "No phone app found")
+
+    fun sms(context: Context, number: String, text: String = "") {
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
+        if (text.isNotEmpty()) intent.putExtra("sms_body", text)
+        start(context, intent, "No messaging app found")
+    }
+
+    fun whatsapp(context: Context, number: String, text: String = "") {
+        val digits = PhoneNumbers.whatsappDigits(number, Settings(context).countryCode)
+        if (digits == null) {
+            toast(context, "Set your country code in Settings to use WhatsApp with this number.")
+            return
+        }
+        val url = "https://wa.me/$digits" + if (text.isNotEmpty()) "?text=" + Uri.encode(text) else ""
+        start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "WhatsApp isn't installed")
+    }
+
+    fun message(context: Context, messenger: Messenger, number: String, text: String = "") = when (messenger) {
+        Messenger.SMS -> sms(context, number, text)
+        Messenger.WHATSAPP -> whatsapp(context, number, text)
+    }
+
+    fun copy(context: Context, number: String) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("Phone number", number))
+        // Android 13+ shows its own confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) toast(context, "Number copied")
+    }
+
+    fun share(context: Context, number: String, name: String) {
+        val text = if (name.isBlank()) number else "$name: $number"
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        start(context, Intent.createChooser(send, "Share number"), "No app to share with")
+    }
+
+    fun addContact(context: Context, number: String, name: String) {
+        val intent = Intent(ContactsContract.Intents.Insert.ACTION)
+            .setType(ContactsContract.RawContacts.CONTENT_TYPE)
+            .putExtra(ContactsContract.Intents.Insert.PHONE, number)
+        if (name.isNotBlank()) intent.putExtra(ContactsContract.Intents.Insert.NAME, name)
+        start(context, intent, "No contacts app found")
+    }
+
+    fun openUrl(context: Context, url: String) =
+        start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser found")
+
+    /** Opens Android's installer for a downloaded update. */
+    fun installApk(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        start(context, intent, "Couldn't open the installer")
+    }
+
+    fun canInstallUpdates(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
+
+    /** Settings page where the user allows Call Sync to install updates. */
+    fun openInstallPermission(context: Context) = start(
+        context,
+        Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        "Open Settings → Apps → Call Sync → Install unknown apps",
+    )
+
+    private fun start(context: Context, intent: Intent, failMessage: String) {
+        try {
+            context.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            toast(context, failMessage)
+        } catch (e: SecurityException) {
+            toast(context, failMessage)
+        }
+    }
+
+    private fun toast(context: Context, text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+}
