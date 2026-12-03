@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -33,18 +34,27 @@ private fun App(appVm: AppViewModel) {
         val banner: @Composable () -> Unit = { UpdateBanner(appVm) }
         val back: () -> Unit = { nav.popBackStack() }
 
-        NavHost(navController = nav, startDestination = "home") {
+        NavHost(
+            navController = nav,
+            startDestination = "home",
+            enterTransition = Motion.enter,
+            exitTransition = Motion.exit,
+            popEnterTransition = Motion.popEnter,
+            popExitTransition = Motion.popExit,
+        ) {
             composable("home") {
-                when (appVm.role) {
-                    null -> RolePickerScreen(onChoose = { appVm.changeRole(it) })
-                    Role.HOST -> HostScreen(onOpenSettings = { nav.navigate("settings") }, banner = banner)
-                    Role.RECEIVER -> ReceiverScreen(
-                        vm = receiverVm,
-                        banner = banner,
-                        onOpenSettings = { nav.navigate("settings") },
-                        onOpenContact = { key -> nav.navigate("contact/" + Uri.encode(key)) },
-                        onEditQuickTexts = { nav.navigate("quickTexts") },
-                    )
+                AnimatedContent(appVm.role, transitionSpec = Motion.forward(), label = "role") { role ->
+                    when (role) {
+                        null -> RolePickerScreen(onChoose = { appVm.changeRole(it) })
+                        Role.HOST -> HostScreen(onOpenSettings = { nav.navigate("settings") }, banner = banner)
+                        Role.RECEIVER -> ReceiverScreen(
+                            vm = receiverVm,
+                            banner = banner,
+                            onOpenSettings = { nav.navigate("settings") },
+                            onOpenContact = { key -> nav.navigate("contact/" + Uri.encode(key)) },
+                            onEditQuickTexts = { nav.navigate("quickTexts") },
+                        )
+                    }
                 }
             }
             composable("settings") {

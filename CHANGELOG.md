@@ -2,6 +2,13 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.3.1]
+
+### Changed
+- **Call log icons:** new incoming, outgoing, missed and blocked icons, a little bigger and centred in their circles. Their colours are easier to see in dark mode.
+- **Smoother motion:** screens slide in and out instead of fading, and going back follows your finger with Android's back gesture.
+- Rows glide into place when you search or filter, and the Sync icon turns while it syncs.
+
 ## [1.3.0]
 
 ### New

@@ -31,6 +31,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -52,8 +56,14 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-val MISSED_RED = Color(0xFFD32F2F)
-val INCOMING_GREEN = Color(0xFF2E7D32)
+/** Call colours, lighter on dark backgrounds so they stay readable. */
+val MISSED_RED: Color
+    @Composable @ReadOnlyComposable get() = if (isDarkScheme()) Color(0xFFF28B82) else Color(0xFFD32F2F)
+val INCOMING_GREEN: Color
+    @Composable @ReadOnlyComposable get() = if (isDarkScheme()) Color(0xFF81C995) else Color(0xFF2E7D32)
+
+@Composable @ReadOnlyComposable
+private fun isDarkScheme() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 val SWIPE_CALL_GREEN = Color(0xFF2E7D32)
 val SWIPE_MESSAGE_BLUE = Color(0xFF1565C0)
 
@@ -156,7 +166,7 @@ fun CallRow(
             }
         }
     }
-    HorizontalDivider(Modifier.padding(start = 68.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+    HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 /** Swipe right / left to trigger an action; the row always springs back. */
@@ -221,17 +231,20 @@ private fun SwipeBackground(direction: SwipeToDismissBoxValue) {
 /** Round icon showing the call direction; tapping it opens the person's history. */
 @Composable
 fun TypeBadge(kind: Kind, onClick: (() -> Unit)? = null) {
-    val (symbol, color) = kindStyle(kind)
+    val (icon, color) = kindStyle(kind)
     Box(
         Modifier
-            .size(40.dp)
-            .background(color.copy(alpha = 0.12f), CircleShape)
+            .size(BADGE_SIZE)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.14f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(symbol, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Icon(icon, contentDescription = kind.name.lowercase(), tint = color, modifier = Modifier.size(26.dp))
     }
 }
+
+private val BADGE_SIZE = 48.dp
 
 /** Large round avatar with the contact's initial. */
 @Composable
@@ -246,12 +259,12 @@ fun Avatar(title: String, size: Int = 64) {
 }
 
 @Composable
-fun kindStyle(kind: Kind): Pair<String, Color> = when (kind) {
-    Kind.INCOMING -> "↙" to INCOMING_GREEN
-    Kind.OUTGOING -> "↗" to MaterialTheme.colorScheme.primary
-    Kind.MISSED -> "↙" to MISSED_RED
-    Kind.REJECTED -> "⊘" to MISSED_RED
-    Kind.OTHER -> "•" to Color.Gray
+fun kindStyle(kind: Kind): Pair<ImageVector, Color> = when (kind) {
+    Kind.INCOMING -> AppIcons.CallIncoming to INCOMING_GREEN
+    Kind.OUTGOING -> AppIcons.CallOutgoing to MaterialTheme.colorScheme.primary
+    Kind.MISSED -> AppIcons.CallMissed to MISSED_RED
+    Kind.REJECTED -> AppIcons.Blocked to MISSED_RED
+    Kind.OTHER -> Icons.Default.Call to Color.Gray
 }
 
 fun dayLabel(date: LocalDate?, fallback: String): String {

@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -208,13 +211,9 @@ private fun CallLogScreen(
                 },
                 actions = {
                     FilledTonalButton(onClick = { vm.sync() }, enabled = !vm.loading, contentPadding = PaddingValues(horizontal = 14.dp)) {
-                        if (vm.loading) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
+                        SpinningRefresh(spinning = vm.loading)
                         Spacer(Modifier.width(6.dp))
-                        Text("Sync")
+                        Text(if (vm.loading) "Syncing" else "Sync")
                     }
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
                 },
@@ -253,6 +252,9 @@ private fun CallLogScreen(
                 }
             }
 
+            val ids = remember(vm.calls) {
+                java.util.IdentityHashMap<RemoteCall, Int>().apply { vm.calls.forEachIndexed { i, c -> put(c, i) } }
+            }
             PullToRefreshBox(isRefreshing = vm.loading, onRefresh = { vm.sync() }, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (shown.isEmpty()) {
@@ -267,14 +269,17 @@ private fun CallLogScreen(
                     }
                     days.forEach { (day, calls) ->
                         stickyHeader(key = "h_$day") { DayHeader(calls) }
-                        itemsIndexed(calls, key = { i, _ -> "${day}_$i" }) { _, call ->
-                            CallRow(
-                                call = call,
-                                swipe = swipe,
-                                onOpenContact = { onOpenContact(call.contactKey) },
-                                onShowActions = { sheetCall = call },
-                                onSwipeMessage = { swipeMessage(call) },
-                            )
+                        // Keys follow the call (not its position), so rows glide into place when you search or filter.
+                        items(calls, key = { call -> "c_" + (ids[call] ?: call.hashCode()) }) { call ->
+                            Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                                CallRow(
+                                    call = call,
+                                    swipe = swipe,
+                                    onOpenContact = { onOpenContact(call.contactKey) },
+                                    onShowActions = { sheetCall = call },
+                                    onSwipeMessage = { swipeMessage(call) },
+                                )
+                            }
                         }
                     }
                 }
@@ -291,4 +296,27 @@ private fun CallLogScreen(
             onEditQuickTexts = onEditQuickTexts,
         )
     }
+}
+
+/** The Sync button's icon: turns while a sync runs and eases to a stop when it ends. */
+@Composable
+private fun SpinningRefresh(spinning: Boolean) {
+    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(spinning) {
+        if (spinning) {
+            while (true) {
+                rotation.animateTo(rotation.value + 360f, androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.LinearEasing))
+            }
+        } else {
+            // Finish the current turn smoothly instead of stopping mid-way.
+            val target = kotlin.math.ceil(rotation.value / 360f) * 360f
+            rotation.animateTo(target, androidx.compose.animation.core.tween(400))
+            rotation.snapTo(0f)
+        }
+    }
+    Icon(
+        Icons.Default.Refresh,
+        contentDescription = null,
+        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation.value },
+    )
 }
