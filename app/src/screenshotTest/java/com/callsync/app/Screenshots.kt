@@ -91,6 +91,7 @@ class Screenshots {
     @Before
     fun setUp() {
         File(dir).mkdirs()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         // Robolectric gives every test a fresh app and files; drop the database kept from the last test.
         CallDatabase::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val today = LocalDate.now()

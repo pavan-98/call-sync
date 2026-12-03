@@ -141,7 +141,7 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
             }
             banner()
             Text(
-                "Keeps one file with all your call records and updates it every day.",
+                "Keeps one file with all your call records and keeps it up to date.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
