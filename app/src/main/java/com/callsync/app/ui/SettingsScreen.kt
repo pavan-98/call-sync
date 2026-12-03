@@ -97,7 +97,7 @@ fun SettingsScreen(
                     Role.RECEIVER -> "Receiver: shows calls from a shared sheet"
                     null -> "Not chosen"
                 },
-                icon = Icons.Default.Phone,
+                icon = Icons.Default.Person,
                 onClick = { dialog = "role" },
             )
             SettingRow("Theme", appVm.theme.label, AppIcons.Palette, onClick = { dialog = "theme" })

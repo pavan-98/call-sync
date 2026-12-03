@@ -107,7 +107,7 @@ fun DocumentScreen(document: Document, currentVersion: String, onBack: () -> Uni
                     Modifier.fillMaxSize().padding(padding),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                 ) {
-                    items(blocks) { block -> BlockView(block, currentVersion) }
+                    items(blocks) { block -> BlockView(block, currentVersion, first = block === blocks.first()) }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
@@ -116,11 +116,13 @@ fun DocumentScreen(document: Document, currentVersion: String, onBack: () -> Uni
 }
 
 @Composable
-private fun BlockView(block: Block, currentVersion: String) {
+private fun BlockView(block: Block, currentVersion: String, first: Boolean) {
     when (block) {
         is Block.Version -> {
-            Spacer(Modifier.height(16.dp))
-            HorizontalDivider()
+            if (!first) {
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider()
+            }
             Row(
                 Modifier.padding(top = 16.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
