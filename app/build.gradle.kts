@@ -14,6 +14,9 @@ val keystoreProps = Properties().apply {
 fun signingValue(env: String, prop: String): String? =
     System.getenv(env)?.takeIf { it.isNotBlank() } ?: keystoreProps.getProperty(prop)
 
+// Screenshot tests (README images) only run with -Pscreenshots; they need Robolectric.
+val screenshots = providers.gradleProperty("screenshots").isPresent
+
 val releaseKeystore = signingValue("CALLSYNC_KEYSTORE", "storeFile")
 val releaseStorePassword = signingValue("CALLSYNC_KEYSTORE_PASSWORD", "storePassword")
 
@@ -61,6 +64,11 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+    if (screenshots) {
+        sourceSets["test"].java.srcDir("src/screenshotTest/java")
+        testOptions.unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
         resValues = true
@@ -85,4 +93,19 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+}
+
+if (screenshots) {
+    dependencies {
+        testImplementation("org.robolectric:robolectric:4.14.1")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi:1.39.0")
+        testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.39.0")
+        testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+        testImplementation("androidx.compose.ui:ui-test-junit4")
+        debugImplementation("androidx.compose.ui:ui-test-manifest")
+    }
+    tasks.withType<Test>().configureEach {
+        systemProperty("roborazzi.test.record", "true")
+        systemProperty("screenshots.dir", rootProject.file("docs/screenshots").absolutePath)
+    }
 }

@@ -1,0 +1,189 @@
+package com.callsync.app
+
+import android.app.Application
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.activity.ComponentActivity
+import androidx.test.core.app.ApplicationProvider
+import com.callsync.app.data.CallDatabase
+import com.callsync.app.data.CallRecord
+import com.callsync.app.data.CallTypes
+import com.callsync.app.data.Role
+import com.callsync.app.data.Settings
+import com.callsync.app.export.ExportFormat
+import com.callsync.app.ui.AboutScreen
+import com.callsync.app.ui.AppTheme
+import com.callsync.app.ui.AppViewModel
+import com.callsync.app.ui.ContactScreen
+import com.callsync.app.ui.HostScreen
+import com.callsync.app.ui.ReceiverScreen
+import com.callsync.app.ui.ReceiverViewModel
+import com.callsync.app.ui.RolePickerScreen
+import com.callsync.app.ui.SettingsScreen
+import com.callsync.app.contact.PhoneNumbers
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * Renders the README screenshots with made-up demo data (never real calls):
+ *   ./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*Screenshots*'
+ * Images are written to docs/screenshots/.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w393dp-h851dp-xxhdpi")
+@OptIn(ExperimentalRoborazziApi::class)
+class Screenshots {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val dir = System.getProperty("screenshots.dir") ?: "build/screenshots"
+    private fun path(name: String) = "$dir/$name.png"
+
+    private data class Demo(val daysAgo: Long, val time: String, val type: String, val number: String, val name: String, val sec: Long)
+
+    private val demo = listOf(
+        Demo(0, "16:42:10", "Outgoing", "9876500011", "Arjun Sharma", 252),
+        Demo(0, "15:05:44", "Missed", "9876500022", "Priya Nair", 0),
+        Demo(0, "13:21:09", "Incoming", "9876500033", "Ravi Kumar", 431),
+        Demo(0, "11:48:30", "Outgoing", "9876500044", "Office – Front Desk", 95),
+        Demo(0, "10:02:17", "Incoming", "9876500022", "Priya Nair", 188),
+        Demo(0, "09:15:00", "Outgoing", "9876500055", "", 61),
+        Demo(1, "19:20:41", "Rejected", "9876500066", "Unknown Caller", 0),
+        Demo(1, "18:03:12", "Outgoing", "9876500022", "Priya Nair", 742),
+        Demo(1, "14:44:59", "Incoming", "9876500077", "Meera Iyer", 3725),
+        Demo(1, "12:10:05", "Missed", "9876500011", "Arjun Sharma", 0),
+        Demo(1, "09:31:26", "Outgoing", "9876500088", "Karthik Reddy", 315),
+        Demo(2, "20:15:00", "Incoming", "9876500022", "Priya Nair", 64),
+        Demo(2, "17:40:33", "Outgoing", "9876500099", "Sneha Patel", 128),
+        Demo(2, "11:12:48", "Missed", "Private / unknown", "", 0),
+        Demo(3, "16:00:00", "Outgoing", "9876500022", "Priya Nair", 905),
+        Demo(4, "10:30:00", "Incoming", "9876500033", "Ravi Kumar", 210),
+    )
+
+    @Before
+    fun setUp() {
+        File(dir).mkdirs()
+        val today = LocalDate.now()
+        // Receiver: the downloaded sheet.
+        val csv = buildString {
+            appendLine("\"Date\",\"Time\",\"Day\",\"Type\",\"Number\",\"Name\",\"Duration\",\"Duration (sec)\",\"ID\"")
+            demo.forEachIndexed { i, d ->
+                appendLine("\"${today.minusDays(d.daysAgo)}\",\"${d.time}\",\"\",\"${d.type}\",\"${d.number}\",\"${d.name}\",\"\",\"${d.sec}\",\"$i\"")
+            }
+        }
+        File(app.filesDir, "receiver").mkdirs()
+        File(app.filesDir, "receiver/calls.csv").writeText(csv)
+        // Host: its local database.
+        val types = mapOf("Outgoing" to CallTypes.OUTGOING, "Incoming" to CallTypes.INCOMING, "Missed" to CallTypes.MISSED, "Rejected" to CallTypes.REJECTED)
+        CallDatabase.get(app).insertAll(demo.map { d ->
+            val at = today.minusDays(d.daysAgo).atTime(LocalTime.parse(d.time)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            CallRecord(at, d.number, d.name, types.getValue(d.type), d.sec)
+        })
+        Settings(app).apply {
+            receiverSheetLink = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ABCD/edit"
+            receiverLastFetch = System.currentTimeMillis() - 5 * 60_000
+            receiverSyncOnOpen = false
+            countryCode = "+91"
+            format = ExportFormat.XLSX
+            sheetsUrl = "https://script.google.com/macros/s/AKfycbDemo0123456789/exec"
+            lastSyncAt = System.currentTimeMillis() - 30 * 60_000
+            lastSyncOk = true
+            lastSyncMessage = "16 new calls, 16 total · saved CallRecords.xlsx · Google Sheets +16"
+        }
+    }
+
+    private fun receiverVm() = ReceiverViewModel(app).also { vm -> rule.waitUntil(5_000) { vm.calls.isNotEmpty() } }
+
+    private fun appVm(role: Role?): AppViewModel {
+        Settings(app).role = role
+        return AppViewModel(app)
+    }
+
+    @Test fun s1_rolePicker() {
+        rule.setContent { AppTheme { RolePickerScreen(onChoose = {}) } }
+        rule.onRoot().captureRoboImage(path("1-role-picker"))
+    }
+
+    @Test fun s2_host() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
+        rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, banner = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("2-host"))
+    }
+
+    @Test fun s3_receiverList() {
+        val vm = receiverVm()
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("3-receiver-call-log"))
+    }
+
+    @Test fun s4_swipe() {
+        val vm = receiverVm()
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Arjun Sharma").onFirst().performTouchInput {
+            down(center)
+            moveBy(Offset(width * 0.18f, 0f))
+            moveBy(Offset(width * 0.18f, 0f))
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("4-swipe-to-call"))
+    }
+
+    @Test fun s5_actionsSheet() {
+        val vm = receiverVm()
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Priya Nair").onFirst().performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        captureScreenRoboImage(path("5-message-options"))
+    }
+
+    @Test fun s6_contact() {
+        val vm = receiverVm()
+        rule.setContent {
+            AppTheme { ContactScreen(vm, PhoneNumbers.key("9876500022"), onBack = {}, onEditQuickTexts = {}) }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("6-contact-history"))
+    }
+
+    @Test fun s7_settings() {
+        val appVm = appVm(Role.RECEIVER)
+        val vm = receiverVm()
+        rule.setContent {
+            AppTheme {
+                SettingsScreen(appVm, vm, onBack = {}, onRoleChanged = {}, onChangeSheetLink = {}, onOpenQuickTexts = {}, onOpenAbout = {})
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("7-settings"))
+    }
+
+    @Test fun s8_about() {
+        val appVm = appVm(Role.RECEIVER)
+        rule.setContent { AppTheme { AboutScreen(appVm, onBack = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("8-about"))
+    }
+}
