@@ -7,6 +7,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
@@ -117,11 +118,13 @@ class Screenshots {
     private fun await(what: String, condition: () -> Boolean) {
         repeat(200) {
             ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
+            // Compose effects (LaunchedEffect) run on the test clock, not the main looper.
+            rule.mainClock.advanceTimeBy(50)
             if (condition()) return
             Thread.sleep(25)
         }
         val shown = runCatching {
-            rule.onRoot().fetchSemanticsNode().config.toString()
+            rule.onRoot(useUnmergedTree = true).printToString()
         }.getOrDefault("?")
         error("Timed out waiting for $what. Screen: ${shown.take(1500)}")
     }
