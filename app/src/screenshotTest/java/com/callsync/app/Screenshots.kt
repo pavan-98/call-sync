@@ -124,9 +124,9 @@ class Screenshots {
             Thread.sleep(25)
         }
         val shown = runCatching {
-            rule.onRoot(useUnmergedTree = true).printToString()
+            rule.onRoot(useUnmergedTree = true).printToString().lines().filter { "Text =" in it }.joinToString(" | ") { it.trim() }
         }.getOrDefault("?")
-        error("Timed out waiting for $what. Screen: ${shown.take(1500)}")
+        error("Timed out waiting for $what. Texts: $shown")
     }
 
     private fun receiverVm() = ReceiverViewModel(app).also { vm -> await("demo calls") { vm.calls.isNotEmpty() } }
@@ -148,6 +148,10 @@ class Screenshots {
 
     @Test fun s2_host() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
+        val stored = CallDatabase.get(app).count()
+        val fromWorker = java.util.concurrent.Executors.newSingleThreadExecutor().submit<Int> { CallDatabase.get(app).count() }
+            .get(10, java.util.concurrent.TimeUnit.SECONDS)
+        check(stored == 16 && fromWorker == 16) { "Demo database has $stored calls (worker thread: $fromWorker)" }
         rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, banner = {}) } }
         awaitText("16 calls recorded")
         rule.onRoot().captureRoboImage(path("2-host"))
