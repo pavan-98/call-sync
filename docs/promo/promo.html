@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<!--
+  Template for the social share images in this folder.
+  Render them with: node scripts/render-promo.mjs
+  The layout follows the ?size= query (social-preview, og, square, story).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Call Sync promo</title>
+<style>
+  :root {
+    --blue: #3B82F6;
+    --indigo: #4338CA;
+    --ink: #0F172A;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: var(--w); height: var(--h); overflow: hidden; }
+  body {
+    font-family: "Inter", "Roboto", "Segoe UI", system-ui, sans-serif;
+    color: #fff;
+    background:
+      radial-gradient(circle at 85% 10%, rgba(255,255,255,.18), transparent 45%),
+      radial-gradient(circle at 10% 100%, rgba(15,23,42,.35), transparent 55%),
+      linear-gradient(135deg, var(--blue), var(--indigo));
+    position: relative;
+  }
+  /* faint sync rings in the background */
+  .rings { position: absolute; inset: 0; pointer-events: none; }
+  .rings span {
+    position: absolute; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,.08);
+  }
+
+  .brand { display: flex; align-items: center; gap: .55em; }
+  .brand svg { width: 1.6em; height: 1.6em; border-radius: 22%; box-shadow: 0 .15em .5em rgba(15,23,42,.35); flex: none; }
+  .brand b { font-weight: 800; letter-spacing: -.02em; }
+  h1 { font-weight: 800; letter-spacing: -.03em; line-height: 1.05; }
+  .tagline { color: rgba(255,255,255,.85); line-height: 1.35; font-weight: 500; }
+  ul { list-style: none; display: flex; flex-direction: column; gap: .55em; }
+  li { display: flex; align-items: center; gap: .6em; font-weight: 600; }
+  li i {
+    flex: none; width: 1.7em; height: 1.7em; border-radius: 50%;
+    background: rgba(255,255,255,.18); display: grid; place-items: center;
+    font-style: normal;
+  }
+  li i svg { width: 1em; height: 1em; fill: #fff; }
+  .foot { color: rgba(255,255,255,.75); font-weight: 600; letter-spacing: .01em; }
+  .foot b { color: #fff; }
+
+  .phone {
+    position: absolute;
+    border-radius: 2.6em;
+    background: #0B1020;
+    padding: .55em;
+    box-shadow: 0 2em 4em rgba(15,23,42,.45), 0 0 0 1px rgba(255,255,255,.12) inset;
+  }
+  .phone img { display: block; width: 100%; border-radius: 2.1em; }
+  .phone::before {           /* camera hole */
+    content: ""; position: absolute; top: 1.3em; left: 50%;
+    width: .9em; height: .9em; margin-left: -.45em;
+    border-radius: 50%; background: #0B1020; z-index: 1;
+  }
+  .pill {
+    position: absolute; display: flex; align-items: center; gap: .5em;
+    background: #fff; color: var(--ink); font-weight: 700;
+    border-radius: 999px; padding: .55em 1em .55em .6em;
+    box-shadow: 0 .8em 2em rgba(15,23,42,.35);
+    white-space: nowrap;
+  }
+  .pill i {
+    width: 1.8em; height: 1.8em; border-radius: 50%;
+    display: grid; place-items: center;
+  }
+  .pill i svg { width: 1.1em; height: 1.1em; fill: #fff; }
+  .pill small { display: block; font-weight: 500; color: #475569; font-size: .78em; }
+
+  /* ---------- landscape: 1280x640 and 1200x630 ---------- */
+  .landscape { font-size: 20px; }
+  .landscape .text { position: absolute; left: 72px; top: 64px; width: 600px; display: flex; flex-direction: column; gap: 26px; }
+  .landscape .brand { font-size: 30px; }
+  .landscape h1 { font-size: 58px; }
+  .landscape .tagline { font-size: 23px; }
+  .landscape ul { font-size: 21px; }
+  .landscape .foot { position: absolute; left: 72px; bottom: 48px; font-size: 18px; }
+  .landscape .phone.back  { font-size: 11px; width: 250px; left: 760px; top: 110px; transform: rotate(-6deg); }
+  .landscape .phone.front { font-size: 12px; width: 280px; left: 935px; top: 60px; transform: rotate(4deg); }
+  .landscape .pill { font-size: 17px; left: 690px; top: 470px; }
+  .og .text { left: 64px; top: 58px; gap: 24px; }
+  .og .foot { left: 64px; bottom: 44px; }
+  .og .phone.back  { left: 700px; top: 112px; }
+  .og .phone.front { left: 875px; top: 62px; }
+  .og .pill { left: 630px; top: 470px; }
+
+  /* ---------- square: 1080x1080 ---------- */
+  .square { font-size: 28px; }
+  .square .text { position: absolute; left: 80px; top: 80px; right: 80px; display: flex; flex-direction: column; gap: 26px; }
+  .square .brand { font-size: 38px; }
+  .square h1 { font-size: 70px; max-width: 760px; }
+  .square .tagline { font-size: 30px; max-width: 600px; }
+  .square .phone.back  { font-size: 13px; width: 330px; left: 250px; top: 640px; transform: rotate(-7deg); }
+  .square .phone.front { font-size: 14px; width: 360px; left: 560px; top: 580px; transform: rotate(5deg); }
+  .square .pill { font-size: 22px; left: 70px; top: 820px; }
+  .square .foot { position: absolute; left: 80px; top: 486px; font-size: 24px; }
+  .square ul { display: none; }
+
+  /* ---------- story: 1080x1920 ---------- */
+  .story { font-size: 30px; }
+  .story .text { position: absolute; left: 90px; right: 90px; top: 150px; display: flex; flex-direction: column; gap: 34px; }
+  .story .brand { font-size: 44px; }
+  .story h1 { font-size: 92px; }
+  .story .tagline { font-size: 36px; }
+  .story ul { font-size: 32px; gap: 22px; }
+  .story .phone.back  { font-size: 15px; width: 420px; left: 110px; top: 1080px; transform: rotate(-7deg); }
+  .story .phone.front { font-size: 16px; width: 450px; left: 520px; top: 990px; transform: rotate(5deg); }
+  .story .pill { font-size: 28px; left: 60px; top: 1560px; }
+  .story .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 320px; z-index: 2;
+    display: flex; align-items: flex-end; justify-content: center; padding-bottom: 80px; font-size: 28px;
+    background: linear-gradient(rgba(55,48,163,0), rgba(55,48,163,.96) 55%); }
+</style>
+</head>
+<body>
+<div class="rings"></div>
+
+<div class="text">
+  <div class="brand">
+    <svg viewBox="0 0 108 108" aria-hidden="true">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#4338CA"/></linearGradient></defs>
+      <rect width="108" height="108" fill="url(#g)"/>
+      <path d="M33.25,42.97 A23.5,23.5 0 0,1 70.90,37.68" stroke="#fff" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+      <path d="M74.75,65.03 A23.5,23.5 0 0,1 37.10,70.32" stroke="#fff" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+      <path fill="#fff" d="M74.95,41.87 L74.72,33.99 L67.09,41.36 Z"/>
+      <path fill="#fff" d="M33.05,66.13 L33.28,74.01 L40.91,66.64 Z"/>
+      <circle cx="54" cy="54" r="16" fill="#fff"/>
+      <g transform="translate(41.4 41.4) scale(1.05)">
+        <path fill="#2F5BEA" d="M20.01,15.38c-1.23,0 -2.42,-0.2 -3.53,-0.56 -0.35,-0.12 -0.74,-0.03 -1.01,0.24l-1.57,1.97c-2.83,-1.35 -5.48,-3.9 -6.89,-6.83l1.95,-1.66c0.27,-0.28 0.35,-0.67 0.24,-1.02 -0.37,-1.11 -0.56,-2.3 -0.56,-3.53 0,-0.54 -0.45,-0.99 -0.99,-0.99H4.19C3.65,3 3,3.24 3,3.99 3,13.28 10.73,21 20.01,21c0.71,0 0.99,-0.63 0.99,-1.18v-3.45c0,-0.54 -0.45,-0.99 -0.99,-0.99z"/>
+      </g>
+    </svg>
+    <b>Call Sync</b>
+  </div>
+  <h1>Your call log,<br>on every phone.</h1>
+  <p class="tagline">A host phone records its calls to Excel, CSV or PDF and a Google Sheet. Receiver phones see them as a live call log.</p>
+  <ul>
+    <li><i><svg viewBox="0 0 24 24"><path d="M12 6V3L8 7l4 4V8c2.76 0 5 2.24 5 5a5 5 0 0 1-8.66 3.4l-1.42 1.42A7 7 0 0 0 19 13c0-3.87-3.13-7-7-7z"/></svg></i>Syncs after every call</li>
+    <li><i><svg viewBox="0 0 24 24"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11c0-3.07-1.64-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></i>Missed-call alerts on receivers</li>
+    <li><i><svg viewBox="0 0 24 24"><path d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-9 14H6v-2h4v2zm0-4H6v-2h4v2zm0-4H6V7h4v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V7h6v2z"/></svg></i>One file, one Google Sheet</li>
+  </ul>
+</div>
+
+<div class="phone back"><img src="../screenshots/2-host.png" alt=""></div>
+<div class="phone front"><img src="../screenshots/3-receiver-call-log.png" alt=""></div>
+
+<div class="pill">
+  <i style="background:#D32F2F"><svg viewBox="0 0 24 24"><path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.98.98 0 0 0-1.01.24l-1.57 1.97c-2.83-1.35-5.48-3.9-6.89-6.83l1.95-1.66c.27-.28.35-.67.24-1.02-.37-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3 3 3.24 3 3.99 3 13.28 10.73 21 20.01 21c.71 0 .99-.63.99-1.18v-3.45c0-.54-.45-.99-.99-.99z"/></svg></i>
+  <span>Missed call: Priya Nair<small>Call Sync · just now</small></span>
+</div>
+
+<div class="foot"><span>Free &amp; open source Android app · <b>github.com/pavan-98/call-sync</b></span></div>
+
+<script>
+  const sizes = {
+    "social-preview": [1280, 640, "landscape"],
+    "og":             [1200, 630, "landscape"],
+    "square":         [1080, 1080, "square"],
+    "story":          [1080, 1920, "story"],
+  };
+  const key = new URLSearchParams(location.search).get("size") || "social-preview";
+  const [w, h, layout] = sizes[key] || sizes["social-preview"];
+  document.documentElement.style.setProperty("--w", w + "px");
+  document.documentElement.style.setProperty("--h", h + "px");
+  document.body.classList.add(layout);
+  // 1200x630 is a touch smaller than 1280x640: scale the landscape layout to fit.
+  if (key === "og") document.body.classList.add("og");
+  const rings = document.querySelector(".rings");
+  for (const [x, y, r] of [[w * .82, h * .3, h * .55], [w * .82, h * .3, h * .85], [w * .82, h * .3, h * 1.2]]) {
+    const s = document.createElement("span");
+    Object.assign(s.style, { left: x - r + "px", top: y - r + "px", width: 2 * r + "px", height: 2 * r + "px" });
+    rings.appendChild(s);
+  }
+</script>
+</body>
+</html>
