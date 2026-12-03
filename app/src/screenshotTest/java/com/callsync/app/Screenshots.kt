@@ -82,6 +82,8 @@ class Screenshots {
     @Before
     fun setUp() {
         File(dir).mkdirs()
+        // Robolectric gives every test a fresh app and files; drop the database kept from the last test.
+        CallDatabase::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val today = LocalDate.now()
         // Receiver: the downloaded sheet.
         val csv = buildString {
@@ -114,11 +116,14 @@ class Screenshots {
     /** Lets background loading finish (Robolectric runs the main thread only when asked). */
     private fun await(what: String, condition: () -> Boolean) {
         repeat(200) {
-            ShadowLooper.idleMainLooper()
+            ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (condition()) return
             Thread.sleep(25)
         }
-        error("Timed out waiting for $what")
+        val shown = runCatching {
+            rule.onRoot().fetchSemanticsNode().config.toString()
+        }.getOrDefault("?")
+        error("Timed out waiting for $what. Screen: ${shown.take(1500)}")
     }
 
     private fun receiverVm() = ReceiverViewModel(app).also { vm -> await("demo calls") { vm.calls.isNotEmpty() } }

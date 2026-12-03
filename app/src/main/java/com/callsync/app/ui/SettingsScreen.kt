@@ -20,7 +20,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -91,7 +90,7 @@ fun SettingsScreen(
                 icon = Icons.Default.Phone,
                 onClick = { dialog = "role" },
             )
-            SettingRow("Theme", appVm.theme.label, Icons.Default.Star, onClick = { dialog = "theme" })
+            SettingRow("Theme", appVm.theme.label, AppIcons.Palette, onClick = { dialog = "theme" })
 
             if (appVm.role == Role.RECEIVER) {
                 HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -113,18 +112,21 @@ fun SettingsScreen(
                 SwitchRow(
                     title = "Swipe actions",
                     summary = "Swipe a call right to call, left to message",
+                    icon = AppIcons.Swipe,
                     checked = swipe,
                     onChange = { swipe = it; settings.swipeActions = it },
                 )
                 SettingRow(
                     title = "Swipe left",
                     summary = swipeLeft.label,
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
                     enabled = swipe,
                     onClick = { dialog = "swipe" },
                 )
                 SettingRow(
                     title = "Country code for WhatsApp",
                     summary = countryCode.ifEmpty { "Not set: needed for numbers without a + code" },
+                    icon = AppIcons.Globe,
                     onClick = { dialog = "country" },
                 )
                 SettingRow(
@@ -155,6 +157,7 @@ fun SettingsScreen(
             SettingRow(
                 title = if (appVm.update != null) "Update to version ${appVm.update!!.version}" else "Check for updates now",
                 summary = appVm.checkMessage ?: "Installed version: ${appVm.currentVersion}",
+                icon = Icons.Default.Refresh,
                 onClick = { if (appVm.update != null) appVm.showUpdateDialog = true else appVm.check(manual = true) },
                 trailing = if (appVm.checking) ({ CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) else null,
             )
