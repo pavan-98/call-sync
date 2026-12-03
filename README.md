@@ -1,91 +1,318 @@
 # Call Sync
 
-An Android app that keeps **one file with all your call records** and updates it **every day**, and lets other phones view those calls through Google Sheets.
+Call Sync is an Android app that keeps a record of your phone calls and shares it through Google Sheets.
 
-On first launch you choose what the phone is:
+- A **host** phone reads its call log every day. It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**.
+- A **receiver** phone opens that Google Sheet and shows the calls as a **call log**. Tap a call to open the phone app with the number filled in.
 
-- **Host:** uploads this phone's calls every day (to a file and, optionally, a Google Sheet). Everything below "First run" describes the host.
-- **Receiver:** shows the calls from the host's Google Sheet as a call log. Tap a call to open the phone app with the number filled in.
-
-You can change the role later from the ⋮ menu.
-
-- Reads your phone's call log (incoming, outgoing, missed, rejected and blocked calls).
-- Writes everything to a single **Excel (.xlsx)**, **CSV** or **PDF** file. The same file is overwritten with the full history at each sync, so you always have one up-to-date file.
-  - Excel: a `Calls` sheet with every call plus a `Daily Summary` sheet (totals per day, talk time).
-  - PDF: calls grouped by day, each day headed by its totals.
-- Saves the file into **any folder you choose** (e.g. `Download`, `Documents`, or a folder that a sync app copies to Google Drive or OneDrive).
-- Optionally **uploads new calls to a Google Sheet** at every sync (see below).
-- Keeps its own copy of every call, so the file keeps calls that Android has already removed from its own log (Android keeps only the last few hundred).
-- Runs automatically once a day at a time you pick (default 23:50). You can also tap **Sync now** at any time.
-
-Columns: `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`.
-
-## Install
-
-**Ready-made APK:** every push builds one in GitHub Actions. Open the repository's **Actions** tab, select the latest **Build APK** run and download `CallSync-debug-apk`. Unzip it, copy `app-debug.apk` to the phone and open it. Allow "Install unknown apps" when asked.
-
-**Build yourself:** open the project in Android Studio and press Run, or:
-
-```bash
-./gradlew :app:assembleDebug      # APK: app/build/outputs/apk/debug/app-debug.apk
-./gradlew :app:testDebugUnitTest  # unit tests
+```
+ Host phone                         Google Sheet                     Receiver phone(s)
+ ───────────                        ────────────                     ─────────────────
+ reads call log every day  ──────►  "Call Records" tab  ──────────►  call log list
+ keeps CallRecords.xlsx/csv/pdf     (one row per call,               search, filters,
+ in a folder you choose             no duplicates)                   tap to dial, Sync
 ```
 
-Requires Android 8.0 (API 26) or newer.
+You can use just the host (to keep a file) or host + receivers.
 
-## First run
+---
 
-1. Tap **Allow call log access**. The first sync imports all calls still in the phone's log.
-2. Choose a format: **Excel**, **CSV** or **PDF**.
-3. Tap **Choose folder** and pick where the file should live (for example create `Documents/CallRecords`). If you skip this, the file stays inside the app and you can open it or send it with **Open** / **Share**.
-4. Leave **Update automatically every day** on and pick the time.
-5. Recommended: Settings → Apps → Call Sync → Battery → **Unrestricted**, so Android doesn't postpone the daily run.
+## Contents
 
-## Optional: upload to Google Sheets
+1. [Install the app](#1-install-the-app)
+2. [Set up the host phone](#2-set-up-the-host-phone)
+3. [Connect the host to Google Sheets](#3-connect-the-host-to-google-sheets)
+4. [Set up a receiver phone](#4-set-up-a-receiver-phone)
+5. [Using the receiver](#5-using-the-receiver)
+6. [The file and the sheet](#6-the-file-and-the-sheet)
+7. [Troubleshooting](#7-troubleshooting)
+8. [Privacy and security](#8-privacy-and-security)
+9. [Releases](#9-releases)
+10. [Building from source](#10-building-from-source)
 
-1. Create a new Google Sheet.
-2. In the sheet, open **Extensions → Apps Script**, delete the sample code and paste [`apps-script/Code.gs`](apps-script/Code.gs).
-3. **Deploy → New deployment →** type **Web app**. Set *Execute as*: **Me** and *Who has access*: **Anyone**. Deploy and authorize.
-4. Copy the **Web app URL** (ends in `/exec`), paste it into the app under *Upload to Google Sheets* and tap **Save**.
+---
 
-Every sync appends the calls the sheet doesn't have yet to a `Call Records` tab. Calls already there are skipped, so each call appears exactly once. If an upload fails (e.g. no internet), the calls are sent at the next sync.
+## 1. Install the app
 
-To keep other people from writing to your sheet, set `TOKEN` in the script to a secret word and add `?token=<word>` to the end of the URL you paste into the app.
+The app isn't on the Play Store. Google only gives call log access to apps such as the default phone app, so you install the APK file directly.
 
-## Receiver phones
+1. On the phone, open the repository's **Releases** page (on GitHub: **Releases** on the right side of the repository page) and download the newest `CallSync-x.y.z.apk`.
+   - The repository is private, so sign in to GitHub in the phone's browser first.
+2. Open the downloaded file. When Android asks, allow your browser or file manager to **Install unknown apps**, then tap **Install**.
+3. Play Protect may warn about an unknown app. Tap **More details → Install anyway**.
 
-1. Set up a host phone with the Google Sheets upload (above).
-2. In the Google Sheet tap **Share**, set *General access* to **Anyone with the link** (Viewer) and **Copy link**.
-3. On the receiver phone choose **Receiver**, paste the link and tap **Connect**.
+Requires **Android 8.0 or newer**.
 
-The receiver shows the calls newest first, grouped by day with each day's totals. Search by name or number, filter by Missed / Incoming / Outgoing, and:
+**Updating:** download the newer APK from Releases and install it over the old one. Settings and data are kept.
 
-- **tap** a call (or its 📞 button) to open the phone app with the number filled in,
-- **long-press** to copy the number or send an SMS,
-- tap **Sync** or pull down to download new calls. It also syncs whenever the app is opened.
+> **Coming from an early test APK (sent before releases existed)?** Those were signed with a temporary key, so Android won't update them with a release. Uninstall Call Sync once and then install the release. On the host phone, tap **Sync now** before you uninstall so the Google Sheet is up to date. See [Moving from test builds](#moving-from-test-builds).
 
-The last download is kept on the phone, so the list still opens without internet. Receivers don't need call log permission.
+When you open the app the first time it asks **how this phone will be used**: **Host** or **Receiver**. You can change this later from the **⋮** menu → *Change phone role*.
 
-> Anyone who has the sheet's link can see the calls in it. Only share it with people you trust.
+---
 
-## Notes
+## 2. Set up the host phone
 
-- **Privacy:** call data stays on the phone. It only leaves the phone if you choose a cloud folder or set up the Google Sheets upload. The app has no analytics or servers of its own.
-- **Google Play:** Google only allows the call log permission for apps such as default dialers, so this app is meant to be installed directly (sideloaded), not published on the Play Store.
-- **Google Drive:** the Android folder picker can't keep writing to a Drive folder. Use the Google Sheets option, or choose a local folder that a sync app (Google Drive's backup, Autosync, FolderSync…) copies to the cloud.
-- **Timing:** the daily run uses Android's WorkManager. It survives reboots, but Android may delay it a little when the battery is low or the phone is in Doze mode.
+The host is the phone whose calls you want to record.
 
-## Code layout
+1. Open Call Sync and choose **Host**.
+2. Tap **Allow call log access** and allow it. The app immediately imports every call still in the phone's call log.
+3. **File → Format:** choose **Excel**, **CSV** or **PDF**, and optionally change the **file name** (default `CallRecords`).
+4. **File → Choose folder:** pick where the file should be saved, e.g. create `Documents/CallRecords`. The same file in that folder is overwritten with the full history at every sync.
+   - If you skip this, the file is kept inside the app. Use **Open** or **Share** to get it.
+5. **Daily update:** leave **Update automatically every day** on and tap the time to change it (default **23:50**, so the whole day is included).
+6. Optional: [connect Google Sheets](#3-connect-the-host-to-google-sheets) so receivers can see the calls.
+7. **Make sure Android lets it run every day** (important):
+   - Settings → Apps → **Call Sync** → **Battery** → **Unrestricted**.
+   - **Xiaomi / Redmi / POCO:** also turn on **Autostart** for Call Sync, and set Battery saver → **No restrictions**.
+   - **Samsung:** Settings → Battery → Background usage limits → remove Call Sync from *Sleeping apps* and add it to **Never sleeping apps**.
+   - **Oppo / Vivo / Realme / OnePlus:** allow **Auto launch** / **Background activity** for Call Sync.
+
+The **Status** card shows how many calls are stored and how the last sync went. **Sync now** runs a sync at any time.
+
+**Why the host keeps its own copy:** Android only keeps the most recent few hundred calls in its call log. Call Sync stores every call it has seen, so the file and the sheet keep calls that Android has already deleted.
+
+---
+
+## 3. Connect the host to Google Sheets
+
+This is a one-time setup. Do it on a **computer**, because the Apps Script editor is hard to use on a phone.
+
+### 3.1 Create the sheet and add the script
+
+1. Go to [sheets.google.com](https://sheets.google.com) and create a **Blank** spreadsheet. Give it a name, e.g. *Call Records*.
+2. In the sheet open **Extensions → Apps Script**.
+3. Delete the sample code (`function myFunction() {}`).
+4. Paste the whole script: [`apps-script/Code.gs`](apps-script/Code.gs). It is also attached to every release as `CallSync-GoogleSheets-Script.txt`.
+5. Click **Save** 💾.
+
+### 3.2 Publish it as a web app
+
+1. Click **Deploy → New deployment**.
+2. Click the ⚙️ next to *Select type* and choose **Web app**.
+3. Set **Execute as: Me** and **Who has access: Anyone**.
+   - It must be **Anyone**. With anything else the app gets a Google sign-in page instead of the sheet.
+4. Click **Deploy**, then **Authorize access** and choose your Google account.
+5. Google shows **"Google hasn't verified this app"**. That's expected, because it's your own script. Click **Advanced → Go to *(project name)* (unsafe) → Allow**.
+6. Copy the **Web app URL**. It looks like `https://script.google.com/macros/s/AKfy…/exec`.
+
+### 3.3 Paste it into the app
+
+1. On the host phone, under **Upload to Google Sheets (optional)**, paste the URL and tap **Save**.
+2. The app syncs straight away. A tab called **Call Records** appears in your sheet with all calls.
+
+From then on every sync adds only the calls the sheet doesn't have yet. Each call has an **ID** (last column), so a call is never added twice, even if the app re-sends it. If the phone is offline, the calls are sent at the next sync.
+
+### 3.4 Optional: protect the sheet with a token
+
+Anyone who knows the `/exec` URL could add rows to your sheet. To prevent that:
+
+1. In the script change `const TOKEN = '';` to a secret word, e.g. `const TOKEN = 'mango42';` and save.
+2. **Deploy → Manage deployments →** ✏️ **→ Version: New version → Deploy**. The URL stays the same.
+3. In the app, add `?token=mango42` to the end of the URL (`…/exec?token=mango42`) and tap **Save**.
+
+### 3.5 Changing the script later
+
+Edits to the script only take effect after **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Creating a *new deployment* instead gives a new URL, which you'd have to paste into the app again.
+
+---
+
+## 4. Set up a receiver phone
+
+A receiver shows the host's calls. It does **not** need call log permission.
+
+1. **Share the sheet** (on the computer or in the Google Sheets app, by the sheet's owner):
+   - Click **Share**.
+   - Under **General access** choose **Anyone with the link**, role **Viewer**.
+   - Click **Copy link**. It looks like `https://docs.google.com/spreadsheets/d/1AbC…/edit?usp=sharing`.
+2. Send that link to the receiver phone (WhatsApp, email…).
+3. On the receiver phone open Call Sync and choose **Receiver**.
+4. Paste the link (or tap **Paste**) and tap **Connect**.
+
+The app finds the **Call Records** tab by itself, even if the sheet has other (empty) tabs.
+
+> Use the **share link** (`docs.google.com/spreadsheets/…`) here, not the script's `/exec` URL. The `/exec` URL is only for the host.
+
+---
+
+## 5. Using the receiver
+
+- **The list:** newest calls first, grouped by day (*Today*, *Yesterday*, *Wed, 2 Dec*…). Each day shows its number of calls, missed calls and talk time.
+  - ↙ green = incoming, ↗ = outgoing, ↙ red = missed, ⊘ = rejected/blocked.
+- **Call someone:** tap the call (or its 📞 button). Your phone app opens with the number filled in; press call.
+- **More options:** long-press a call to **Send SMS** or **Copy number**.
+- **Search:** type part of a name or number.
+- **Filter:** *All*, *Missed*, *Incoming*, *Outgoing*.
+- **Get new calls:** tap **Sync** at the top, or pull the list down. The app also syncs by itself when you open it, if the list is more than a minute old.
+- **Offline:** the last downloaded list is kept, so it opens without internet.
+- **Change the sheet:** ⋮ → *Change sheet link*.
+
+New calls appear on receivers after the host has synced. The host syncs once a day at its chosen time, or when someone taps **Sync now** on the host.
+
+---
+
+## 6. The file and the sheet
+
+**Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`. The sheet also has an `ID` column.
+
+| Format | What you get |
+| --- | --- |
+| **Excel (.xlsx)** | Sheet **Calls** with every call (newest first, header frozen, filters on) and sheet **Daily Summary** with per-day totals: calls, incoming, outgoing, missed, rejected, talk time. |
+| **CSV** | One table with every call. Opens in Excel, Google Sheets, LibreOffice. |
+| **PDF** | A4 report: calls grouped by day, each day headed by its totals; missed calls in red. |
+
+- **Type** is one of Incoming, Outgoing, Missed, Rejected, Blocked, Voicemail, Answered elsewhere.
+- **Name** is the contact name the phone showed for the call, if any.
+- **Date/Time** are the host phone's local time. Receivers show them exactly as recorded.
+- **Google Drive folders:** Android's folder picker can't keep writing to a Drive folder. Use the Google Sheets upload, or save into a local folder that a sync app (Google Drive backup, Autosync, FolderSync…) copies to the cloud.
+
+---
+
+## 7. Troubleshooting
+
+| Problem | What to do |
+| --- | --- |
+| Host: *"Call log permission not granted"* | Open the app and tap **Allow call log access**, or Settings → Apps → Call Sync → Permissions → Call logs → Allow. |
+| Host: daily update doesn't happen | Set battery to **Unrestricted** and follow the phone-brand tips in [step 2](#2-set-up-the-host-phone). Android may still run it a little late. |
+| Host: *"could not save to folder … choose the folder again"* | The folder was deleted or access was lost. Tap **Change folder** and pick it again. |
+| Host: *"Unexpected reply from Google. Deploy the script with access set to Anyone"* | Redeploy the script with **Who has access: Anyone** (3.2). |
+| Host: *"wrong token"* | The `?token=` in the app doesn't match `TOKEN` in the script (3.4). |
+| Host: *"Google Sheets upload failed … will retry"* | Usually no internet. Calls are sent at the next sync. |
+| Host: script changes have no effect | Deploy a **new version** of the existing deployment (3.5). |
+| Receiver: *"Google didn't share this sheet…"* | In the sheet: **Share → General access → Anyone with the link (Viewer)**. |
+| Receiver: *"Sheet not found. Check the link."* | The link is wrong or the sheet was deleted. Copy the link again. |
+| Receiver: *"That isn't a Google Sheets link"* | Paste the `docs.google.com/spreadsheets/…` link, not the `/exec` URL. |
+| Receiver: *"doesn't look like a Call Sync sheet"* | The sheet has no **Call Records** tab with a *Number* column yet. Let the host sync first. |
+| Receiver: new calls don't show | The host hasn't synced since those calls. Tap **Sync now** on the host, then **Sync** on the receiver. |
+| *"App not installed"* when updating | The installed app was signed with a different key (e.g. an early test build). Uninstall it once, then install the release. |
+
+---
+
+## 8. Privacy and security
+
+- **Your data stays with you.** Call data only goes to the folder you choose and to **your own** Google Sheet. The app has no servers, analytics or ads.
+- **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
+- **The script URL** lets anyone who has it add rows. Use a [token](#34-optional-protect-the-sheet-with-a-token) if that matters to you.
+- **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
+
+---
+
+## 9. Releases
+
+Releases are built by GitHub Actions. Each release is a GitHub Release containing a **signed APK** (`CallSync-x.y.z.apk`) and the Google Sheets script, with release notes generated from the commits.
+
+### 9.1 One-time setup: create the signing key
+
+Android only installs an update if it is signed with the **same key** as the installed app, so every release must use one permanent key. You create it once and store it as GitHub secrets.
+
+**On your computer** (needs Java or Android Studio, which include `keytool`):
+
+**macOS / Linux / Git Bash on Windows:** from the repository folder, run
+
+```bash
+./scripts/create-signing-key.sh
+```
+
+It asks for a password and creates `callsync-release.jks` (the key) and `callsync-release.jks.base64.txt` (the same key as text, for GitHub).
+
+**Windows PowerShell:**
+
+```powershell
+keytool -genkeypair -keystore callsync-release.jks -storetype PKCS12 -alias callsync -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Call Sync"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("callsync-release.jks")) | Set-Content -NoNewline callsync-release.jks.base64.txt
+```
+
+(`keytool` asks for a password; use the same one when it asks for the key password.)
+
+**Then add two secrets on GitHub:** repository → **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Name | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | the entire contents of `callsync-release.jks.base64.txt` |
+| `KEYSTORE_PASSWORD` | the password you chose |
+
+Optional, only if you made your own key with another alias or a different key password: `KEY_ALIAS` (default `callsync`) and `KEY_PASSWORD` (default: same as `KEYSTORE_PASSWORD`).
+
+Finally delete `callsync-release.jks.base64.txt`. **Keep `callsync-release.jks` and its password safe**, e.g. in a password manager. If they're lost, you can still release with a new key, but every phone must uninstall the app once to switch to it.
+
+> The key files are listed in `.gitignore` so they can't be committed by accident. Never commit them.
+
+### 9.2 Make a release
+
+**Option A: one click in Actions** (works from the phone's browser too)
+
+1. Repository → **Actions** → **Release** (left side) → **Run workflow**.
+2. Type the version, e.g. `1.2.0`, and click **Run workflow**.
+3. After about 3–5 minutes a new release **v1.2.0** appears under **Releases** with `CallSync-1.2.0.apk`.
+
+**Option B: from the Releases page** (if you want to write the notes yourself)
+
+1. Repository → **Releases → Draft a new release**.
+2. **Choose a tag** → type `v1.2.0` → *Create new tag on publish*.
+3. Write a title and notes (or click *Generate release notes*), then **Publish release**.
+4. The workflow builds the APK and attaches it to that release a few minutes later.
+
+**Option C: command line:** `gh release create v1.2.0 --generate-notes`, which works the same way as B.
+
+If a run fails, open it in the **Actions** tab. The error says what to fix, e.g. missing secrets or a version that already exists.
+
+### 9.3 Version numbers
+
+Use `MAJOR.MINOR.PATCH` (e.g. `1.2.0`) and always go **higher** than the previous release:
+
+- **PATCH** (1.2.0 → 1.2.1): bug fixes.
+- **MINOR** (1.2.1 → 1.3.0): new features.
+- **MAJOR** (1.3.0 → 2.0.0): big changes.
+
+The workflow turns the version into Android's internal version code (`1.2.3` → `10203`), so phones accept each new release as an update. Minor and patch must stay between 0 and 99.
+
+### 9.4 Moving from test builds
+
+The APKs sent before releases existed were signed with a temporary key. To switch a phone to releases:
+
+1. **Host phone:** tap **Sync now** first, so the Google Sheet has every call.
+2. Uninstall Call Sync, install the release APK, and set the phone up again (role, permission, format, folder, Google Sheets URL, time).
+   - The sheet keeps all calls. The app re-uploads the phone's call log and the sheet skips calls it already has, so there are no duplicates.
+   - The host's file starts again from the calls still in the phone's call log. Older calls remain in the Google Sheet.
+3. **Receiver phones:** uninstall, install the release, choose Receiver and paste the share link again.
+
+### 9.5 Test builds
+
+Every push also runs **Build APK** in Actions, which produces a **dev** APK (artifact `CallSync-dev-apk`, signed with a throwaway test key). It installs as a separate app called **Call Sync (dev)** next to the real one, which is handy for trying changes before releasing.
+
+---
+
+## 10. Building from source
+
+Requirements: JDK 17+ and the Android SDK (Android Studio includes both).
+
+```bash
+./gradlew :app:testDebugUnitTest   # unit tests
+./gradlew :app:assembleDebug       # dev APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+Signed release build on your computer: create `keystore.properties` in the repository root (git-ignored):
+
+```properties
+storeFile=/full/path/to/callsync-release.jks
+storePassword=your-password
+```
+
+then run `./gradlew :app:assembleRelease -PversionName=1.2.0 -PversionCode=10200`.
+
+To check the receiver against a real sheet:
+`SHEET_LINK="https://docs.google.com/spreadsheets/d/…/edit" ./gradlew :app:testDebugUnitTest`
+
+### Project layout
 
 | Path | What it does |
 | --- | --- |
-| `data/CallLogReader.kt` | Reads the phone's call log |
-| `data/CallDatabase.kt` | Local SQLite copy of every call (no duplicates) |
-| `export/CsvExporter.kt`, `XlsxExporter.kt`, `PdfExporter.kt` | Write the file (no third-party libraries) |
-| `sync/SyncManager.kt` | One sync: read → store → write file → copy to folder → Google Sheets |
-| `sync/SyncWorker.kt`, `SyncScheduler.kt` | Daily background run |
-| `sync/SheetsUploader.kt` + `apps-script/Code.gs` | Google Sheets upload |
-| `remote/` | Receiver: reads the shared sheet (link parsing, CSV, offline copy) |
-| `ui/MainActivity.kt`, `RolePickerScreen.kt` | Role choice (host / receiver) |
-| `ui/HostScreen.kt` | Host screen |
-| `ui/ReceiverScreen.kt`, `ReceiverViewModel.kt` | Receiver call log |
+| `app/src/main/java/com/callsync/app/data/` | Call log reader, local database of every call, settings |
+| `…/export/` | CSV, Excel (.xlsx) and PDF writers (no third-party libraries) |
+| `…/sync/` | Host sync: read → store → write file → copy to folder → Google Sheets; daily schedule |
+| `…/remote/` | Receiver: share-link parsing, sheet download, CSV parsing, offline copy |
+| `…/ui/` | Screens: role picker, host, receiver (Jetpack Compose) |
+| `apps-script/Code.gs` | Google Apps Script that receives uploads into the sheet |
+| `scripts/create-signing-key.sh` | Creates the release signing key |
+| `.github/workflows/build.yml` | Tests + dev APK on every push |
+| `.github/workflows/release.yml` | Signed release APK + GitHub Release |
