@@ -97,6 +97,17 @@ jobs:
           cp apps-script/Code.gs "dist/CallSync-GoogleSheets-Script.txt"
           rm -f "$RUNNER_TEMP/release.jks"
 
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if ./scripts/release-notes.sh "$VERSION" > notes.md; then
+            printf '\n---\n**Install:** download `CallSync-%s.apk` below and open it on your phone. Already have Call Sync? Install it over the old version, or use *Settings → Check for updates* in the app.\n' "$VERSION" >> notes.md
+          else
+            echo "::warning::CHANGELOG.md has no section for $VERSION; using generated notes."
+            : > notes.md
+          fi
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,6 +116,12 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "release" ]; then
             gh release upload "$TAG" dist/* --clobber
+            # Fill in the notes only if the release was published without any.
+            if [ -s notes.md ] && [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
+              gh release edit "$TAG" --notes-file notes.md
+            fi
+          elif [ -s notes.md ]; then
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Call Sync $VERSION" --notes-file notes.md
           else
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Call Sync $VERSION" --generate-notes
           fi
