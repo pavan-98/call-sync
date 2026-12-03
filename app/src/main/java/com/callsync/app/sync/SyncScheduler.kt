@@ -5,6 +5,7 @@ import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import java.time.Duration
 import java.time.LocalTime
@@ -21,7 +22,7 @@ object SyncScheduler {
     fun schedule(context: Context, replace: Boolean) {
         val settings = Settings(context)
         val wm = WorkManager.getInstance(context)
-        if (!settings.autoSync) {
+        if (!settings.autoSync || settings.role != Role.HOST) {
             wm.cancelUniqueWork(WORK_NAME)
             return
         }

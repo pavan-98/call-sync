@@ -1,0 +1,106 @@
+package com.callsync.app.remote
+
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
+
+/** One row of the shared sheet, shown exactly as the host recorded it (no time-zone conversion). */
+data class RemoteCall(
+    val dateText: String,
+    val timeText: String,
+    val type: String,
+    val number: String,
+    val name: String,
+    val durationText: String,
+    val durationSec: Long,
+    /** Parsed date for grouping; null if the sheet's date couldn't be read. */
+    val date: LocalDate?,
+    val time: LocalTime?,
+) {
+    val kind: Kind = Kind.of(type)
+
+    /** Numbers the dialer can use: at least 3 digits and nothing like "Private / unknown". */
+    val dialable: Boolean = number.count { it.isDigit() } >= 3 && number.all { it.isDigit() || it in "+*#-() ." }
+
+    val title: String get() = name.ifBlank { number }
+
+    enum class Kind {
+        INCOMING, OUTGOING, MISSED, REJECTED, OTHER;
+
+        companion object {
+            fun of(type: String): Kind = when (type.trim().lowercase(Locale.ROOT)) {
+                "incoming", "answered elsewhere" -> INCOMING
+                "outgoing" -> OUTGOING
+                "missed" -> MISSED
+                "rejected", "blocked" -> REJECTED
+                else -> OTHER
+            }
+        }
+    }
+}
+
+/** Turns the sheet's rows into calls, finding columns by their header names. */
+object SheetTable {
+    class MissingColumnsException : Exception("This sheet doesn't look like a Call Sync sheet (no Number column).")
+
+    private val DATE_FORMATS = listOf(
+        DateTimeFormatter.ISO_LOCAL_DATE,
+        DateTimeFormatter.ofPattern("d/M/yyyy"),
+        DateTimeFormatter.ofPattern("M/d/yyyy"),
+        DateTimeFormatter.ofPattern("d-M-yyyy"),
+    )
+    private val TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive()
+        .appendPattern("H:mm[:ss]").toFormatter(Locale.US)
+
+    /** Newest calls first. */
+    fun toCalls(rows: List<List<String>>): List<RemoteCall> {
+        if (rows.isEmpty()) throw MissingColumnsException()
+        val header = rows.first().map { it.trim().lowercase(Locale.ROOT) }
+        fun col(vararg names: String): Int = names.firstNotNullOfOrNull { n -> header.indexOf(n).takeIf { it >= 0 } } ?: -1
+
+        val number = col("number", "phone", "phone number")
+        if (number < 0) throw MissingColumnsException()
+        val date = col("date")
+        val time = col("time")
+        val type = col("type")
+        val name = col("name", "contact")
+        val duration = col("duration")
+        val durationSec = col("duration (sec)", "duration sec", "seconds")
+
+        fun List<String>.at(i: Int) = if (i in indices) this[i].trim() else ""
+
+        return rows.drop(1)
+            .filter { r -> r.any { it.isNotBlank() } }
+            .map { r ->
+                val dateText = r.at(date)
+                val timeText = r.at(time)
+                val sec = r.at(durationSec).toDoubleOrNull()?.toLong() ?: parseDuration(r.at(duration))
+                RemoteCall(
+                    dateText = dateText,
+                    timeText = timeText,
+                    type = r.at(type),
+                    number = r.at(number),
+                    name = r.at(name),
+                    durationText = r.at(duration).ifBlank { formatDuration(sec) },
+                    durationSec = sec,
+                    date = parseDate(dateText),
+                    time = runCatching { LocalTime.parse(timeText, TIME_FORMAT) }.getOrNull(),
+                )
+            }
+            .sortedWith(compareByDescending<RemoteCall> { it.date }.thenByDescending { it.time })
+    }
+
+    private fun parseDate(text: String): LocalDate? =
+        DATE_FORMATS.firstNotNullOfOrNull { f -> runCatching { LocalDate.parse(text, f) }.getOrNull() }
+
+    private fun parseDuration(text: String): Long {
+        val parts = text.split(":").map { it.trim().toLongOrNull() ?: return 0 }
+        return parts.fold(0L) { acc, p -> acc * 60 + p }
+    }
+
+    fun formatDuration(sec: Long): String =
+        if (sec >= 3600) String.format(Locale.US, "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
+        else String.format(Locale.US, "%d:%02d", sec / 60, sec % 60)
+}

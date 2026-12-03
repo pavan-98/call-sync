@@ -1,6 +1,13 @@
 # Call Sync
 
-An Android app that keeps **one file with all your call records** and updates it **every day**.
+An Android app that keeps **one file with all your call records** and updates it **every day**, and lets other phones view those calls through Google Sheets.
+
+On first launch you choose what the phone is:
+
+- **Host:** uploads this phone's calls every day (to a file and, optionally, a Google Sheet). Everything below "First run" describes the host.
+- **Receiver:** shows the calls from the host's Google Sheet as a call log. Tap a call to open the phone app with the number filled in.
+
+You can change the role later from the ⋮ menu.
 
 - Reads your phone's call log (incoming, outgoing, missed, rejected and blocked calls).
 - Writes everything to a single **Excel (.xlsx)**, **CSV** or **PDF** file. The same file is overwritten with the full history at each sync, so you always have one up-to-date file.
@@ -45,6 +52,22 @@ Every sync appends the calls the sheet doesn't have yet to a `Call Records` tab.
 
 To keep other people from writing to your sheet, set `TOKEN` in the script to a secret word and add `?token=<word>` to the end of the URL you paste into the app.
 
+## Receiver phones
+
+1. Set up a host phone with the Google Sheets upload (above).
+2. In the Google Sheet tap **Share**, set *General access* to **Anyone with the link** (Viewer) and **Copy link**.
+3. On the receiver phone choose **Receiver**, paste the link and tap **Connect**.
+
+The receiver shows the calls newest first, grouped by day with each day's totals. Search by name or number, filter by Missed / Incoming / Outgoing, and:
+
+- **tap** a call (or its 📞 button) to open the phone app with the number filled in,
+- **long-press** to copy the number or send an SMS,
+- tap **Sync** or pull down to download new calls. It also syncs whenever the app is opened.
+
+The last download is kept on the phone, so the list still opens without internet. Receivers don't need call log permission.
+
+> Anyone who has the sheet's link can see the calls in it. Only share it with people you trust.
+
 ## Notes
 
 - **Privacy:** call data stays on the phone. It only leaves the phone if you choose a cloud folder or set up the Google Sheets upload. The app has no analytics or servers of its own.
@@ -62,4 +85,7 @@ To keep other people from writing to your sheet, set `TOKEN` in the script to a 
 | `sync/SyncManager.kt` | One sync: read → store → write file → copy to folder → Google Sheets |
 | `sync/SyncWorker.kt`, `SyncScheduler.kt` | Daily background run |
 | `sync/SheetsUploader.kt` + `apps-script/Code.gs` | Google Sheets upload |
-| `ui/MainActivity.kt` | The app screen (Jetpack Compose) |
+| `remote/` | Receiver: reads the shared sheet (link parsing, CSV, offline copy) |
+| `ui/MainActivity.kt`, `RolePickerScreen.kt` | Role choice (host / receiver) |
+| `ui/HostScreen.kt` | Host screen |
+| `ui/ReceiverScreen.kt`, `ReceiverViewModel.kt` | Receiver call log |

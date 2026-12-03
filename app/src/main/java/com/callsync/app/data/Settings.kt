@@ -4,8 +4,25 @@ import android.content.Context
 import androidx.core.content.edit
 import com.callsync.app.export.ExportFormat
 
+enum class Role { HOST, RECEIVER }
+
 class Settings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    /** What this phone does: uploads its own calls (HOST) or shows calls from a shared sheet (RECEIVER). Null until chosen. */
+    var role: Role?
+        get() = prefs.getString("role", null)?.let { runCatching { Role.valueOf(it) }.getOrNull() }
+        set(v) = prefs.edit { putString("role", v?.name) }
+
+    /** Receiver: the Google Sheets share link pasted by the user. */
+    var receiverSheetLink: String
+        get() = prefs.getString("receiver_link", null).orEmpty()
+        set(v) = prefs.edit { putString("receiver_link", v.trim()) }
+
+    /** Receiver: when the sheet was last downloaded successfully. */
+    var receiverLastFetch: Long
+        get() = prefs.getLong("receiver_last_fetch", 0L)
+        set(v) = prefs.edit { putLong("receiver_last_fetch", v) }
 
     /** Folder picked with the system file picker (a tree URI), or null to keep the file inside the app only. */
     var folderUri: String?

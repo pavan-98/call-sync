@@ -9,7 +9,7 @@ object CsvExporter {
     fun write(records: List<CallRecord>, out: OutputStream, zone: ZoneId = ZoneId.systemDefault()) {
         val w = out.bufferedWriter(Charsets.UTF_8)
         // Byte-order mark so Excel opens non-English contact names correctly.
-        w.write("﻿")
+        w.write("\uFEFF")
         w.write(Columns.HEADERS.joinToString(",") { escape(it) })
         w.write("\r\n")
         for (r in records) {

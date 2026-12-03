@@ -33,7 +33,7 @@ class ExportersTest {
     fun csvHasHeaderAndEscapesValues() {
         val out = ByteArrayOutputStream()
         CsvExporter.write(records, out, zone)
-        val lines = out.toString(Charsets.UTF_8.name()).removePrefix("﻿").split("\r\n")
+        val lines = out.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF").split("\r\n")
         assertEquals("Date,Time,Day,Type,Number,Name,Duration,Duration (sec)", lines[0])
         assertEquals("2026-12-03,10:15:00,Thu,Incoming,+919876543210,\"Ravi, Kumar\",0:02:05,125", lines[1])
         assertEquals("2026-12-02,18:30:00,Wed,Outgoing,+919000000002,\"Asha \"\"Mom\"\" & <Co>\",1:02:05,3725", lines[3])
