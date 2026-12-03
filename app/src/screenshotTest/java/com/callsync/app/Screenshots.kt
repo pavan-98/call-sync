@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -110,7 +111,22 @@ class Screenshots {
         }
     }
 
-    private fun receiverVm() = ReceiverViewModel(app).also { vm -> rule.waitUntil(5_000) { vm.calls.isNotEmpty() } }
+    /** Lets background loading finish (Robolectric runs the main thread only when asked). */
+    private fun await(what: String, condition: () -> Boolean) {
+        repeat(200) {
+            ShadowLooper.idleMainLooper()
+            if (condition()) return
+            Thread.sleep(25)
+        }
+        error("Timed out waiting for $what")
+    }
+
+    private fun receiverVm() = ReceiverViewModel(app).also { vm -> await("demo calls") { vm.calls.isNotEmpty() } }
+
+    private fun awaitText(text: String) = await(text) {
+        rule.waitForIdle()
+        rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun appVm(role: Role?): AppViewModel {
         Settings(app).role = role
@@ -125,7 +141,7 @@ class Screenshots {
     @Test fun s2_host() {
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
         rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, banner = {}) } }
-        rule.waitForIdle()
+        awaitText("16 calls recorded")
         rule.onRoot().captureRoboImage(path("2-host"))
     }
 
@@ -154,8 +170,9 @@ class Screenshots {
         rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
         rule.waitForIdle()
         rule.onAllNodesWithText("Priya Nair").onFirst().performTouchInput { longClick() }
-        rule.waitForIdle()
+        awaitText("Quick texts")
         rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
         captureScreenRoboImage(path("5-message-options"))
     }
 

@@ -84,7 +84,7 @@ fun AboutScreen(appVm: AppViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Text("Call Sync", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Version ${appVm.currentVersion}" + if (appVm.isReleaseBuild) "" else " (development build)",
+                    "Version ${appVm.currentVersion}" + if (com.callsync.app.update.Versions.isRelease(appVm.currentVersion)) "" else " (development build)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
