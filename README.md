@@ -1,19 +1,33 @@
 # Call Sync
 
+[![Build APK](https://github.com/pavan-98/call-sync/actions/workflows/build.yml/badge.svg)](https://github.com/pavan-98/call-sync/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/pavan-98/call-sync)](https://github.com/pavan-98/call-sync/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Call Sync is an Android app that keeps a record of your phone calls and shares it through Google Sheets.
 
 - A **host** phone reads its call log every day. It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**.
-- A **receiver** phone opens that Google Sheet and shows the calls as a **call log**. Tap a call to open the phone app with the number filled in.
+- A **receiver** phone opens that Google Sheet and shows the calls as a **call log**. Tap a call to dial, swipe right to call, swipe left to message.
 
 ```
  Host phone                         Google Sheet                     Receiver phone(s)
  ───────────                        ────────────                     ─────────────────
  reads call log every day  ──────►  "Call Records" tab  ──────────►  call log list
  keeps CallRecords.xlsx/csv/pdf     (one row per call,               search, filters,
- in a folder you choose             no duplicates)                   tap to dial, Sync
+ in a folder you choose             no duplicates)                   swipe to call / message
 ```
 
 You can use just the host (to keep a file) or host + receivers.
+
+### Screenshots
+
+| Receiver call log | Swipe right to call | Message options | Contact history |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/3-receiver-call-log.png" width="200" alt="Receiver call log"> | <img src="docs/screenshots/4-swipe-to-call.png" width="200" alt="Swipe right to call"> | <img src="docs/screenshots/5-message-options.png" width="200" alt="Message options with quick texts"> | <img src="docs/screenshots/6-contact-history.png" width="200" alt="Contact history"> |
+| **Host** | **Choose a role** | **Settings** | **About** |
+| <img src="docs/screenshots/2-host.png" width="200" alt="Host screen"> | <img src="docs/screenshots/1-role-picker.png" width="200" alt="Role picker"> | <img src="docs/screenshots/7-settings.png" width="200" alt="Settings"> | <img src="docs/screenshots/8-about.png" width="200" alt="About"> |
+
+<sub>Screenshots use made-up demo data.</sub>
 
 ---
 
@@ -24,11 +38,13 @@ You can use just the host (to keep a file) or host + receivers.
 3. [Connect the host to Google Sheets](#3-connect-the-host-to-google-sheets)
 4. [Set up a receiver phone](#4-set-up-a-receiver-phone)
 5. [Using the receiver](#5-using-the-receiver)
-6. [The file and the sheet](#6-the-file-and-the-sheet)
-7. [Troubleshooting](#7-troubleshooting)
-8. [Privacy and security](#8-privacy-and-security)
-9. [Releases](#9-releases)
-10. [Building from source](#10-building-from-source)
+6. [Settings, About and updates](#6-settings-about-and-updates)
+7. [The file and the sheet](#7-the-file-and-the-sheet)
+8. [Troubleshooting](#8-troubleshooting)
+9. [Privacy and security](#9-privacy-and-security)
+10. [Releases](#10-releases)
+11. [Building from source](#11-building-from-source)
+12. [License](#12-license)
 
 ---
 
@@ -36,18 +52,17 @@ You can use just the host (to keep a file) or host + receivers.
 
 The app isn't on the Play Store. Google only gives call log access to apps such as the default phone app, so you install the APK file directly.
 
-1. On the phone, open the repository's **Releases** page (on GitHub: **Releases** on the right side of the repository page) and download the newest `CallSync-x.y.z.apk`.
-   - The repository is private, so sign in to GitHub in the phone's browser first.
+1. On the phone, open the [latest release](https://github.com/pavan-98/call-sync/releases/latest) and download `CallSync-x.y.z.apk`.
 2. Open the downloaded file. When Android asks, allow your browser or file manager to **Install unknown apps**, then tap **Install**.
 3. Play Protect may warn about an unknown app. Tap **More details → Install anyway**.
 
 Requires **Android 8.0 or newer**.
 
-**Updating:** download the newer APK from Releases and install it over the old one. Settings and data are kept.
+**Updating:** Call Sync tells you when a new version is out and installs it for you (see [Updates](#updates)). You can also download the newer APK from Releases and install it over the old one. Settings and data are kept either way.
 
-> **Coming from an early test APK (sent before releases existed)?** Those were signed with a temporary key, so Android won't update them with a release. Uninstall Call Sync once and then install the release. On the host phone, tap **Sync now** before you uninstall so the Google Sheet is up to date. See [Moving from test builds](#moving-from-test-builds).
+> **Coming from an early test APK (sent before releases existed)?** Those were signed with a temporary key, so Android won't update them with a release. Uninstall Call Sync once and then install the release. On the host phone, tap **Sync now** before you uninstall so the Google Sheet is up to date. See [Moving from test builds](#104-moving-from-test-builds).
 
-When you open the app the first time it asks **how this phone will be used**: **Host** or **Receiver**. You can change this later from the **⋮** menu → *Change phone role*.
+When you open the app the first time it asks **how this phone will be used**: **Host** or **Receiver**. You can change this later in **⚙️ Settings → Phone role**.
 
 ---
 
@@ -140,18 +155,57 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 - **The list:** newest calls first, grouped by day (*Today*, *Yesterday*, *Wed, 2 Dec*…). Each day shows its number of calls, missed calls and talk time.
   - ↙ green = incoming, ↗ = outgoing, ↙ red = missed, ⊘ = rejected/blocked.
 - **Call someone:** tap the call (or its 📞 button). Your phone app opens with the number filled in; press call.
-- **More options:** long-press a call to **Send SMS** or **Copy number**.
+- **Swipe right → call** (green), **swipe left → message** (blue). The row springs back after the action. You can turn swipes off or choose what swipe-left does in Settings.
+- **Message options:** swipe left or long-press a call to get:
+  - **Call**, **SMS**, **WhatsApp**, **Add to contacts**, **Copy** and **Share** the number, and **History**.
+  - **Quick texts:** ready-made messages such as *"Sorry, I missed your call. I'll call you back soon."* Pick *Send with SMS* or *Send with WhatsApp*, tap a message, and it opens ready to send. Edit the list in **Settings → Quick texts**.
+- **Contact history:** tap the round icon on the left of a call to see every call with that person (however the number was written), with totals for calls, incoming, outgoing, missed and talk time.
 - **Search:** type part of a name or number.
 - **Filter:** *All*, *Missed*, *Incoming*, *Outgoing*.
-- **Get new calls:** tap **Sync** at the top, or pull the list down. The app also syncs by itself when you open it, if the list is more than a minute old.
+- **Get new calls:** tap **Sync** at the top, or pull the list down. The app also syncs by itself when you open it (you can turn this off in Settings).
 - **Offline:** the last downloaded list is kept, so it opens without internet.
-- **Change the sheet:** ⋮ → *Change sheet link*.
+- **Change the sheet:** ⚙️ **Settings → Google Sheet link**.
+
+> **WhatsApp** needs numbers in international format. Numbers without a `+` code get your country code, which Call Sync takes from the SIM (e.g. `+91`). Change it in **Settings → Country code for WhatsApp**.
 
 New calls appear on receivers after the host has synced. The host syncs once a day at its chosen time, or when someone taps **Sync now** on the host.
 
 ---
 
-## 6. The file and the sheet
+## 6. Settings, About and updates
+
+Open **⚙️ Settings** from the top of the main screen.
+
+| Setting | What it does |
+| --- | --- |
+| **Phone role** | Switch between Host and Receiver. |
+| **Theme** | System default, Light or Dark. |
+| **Google Sheet link** *(receiver)* | Connect a different sheet. |
+| **Sync when the app opens** *(receiver)* | Download new calls every time you open the app. |
+| **Swipe actions / Swipe left** *(receiver)* | Turn swipes on or off; swipe-left shows message options, opens SMS, or opens WhatsApp. |
+| **Country code for WhatsApp** *(receiver)* | Added to numbers without a `+` code. |
+| **Quick texts** *(receiver)* | Add, edit, delete or reset the ready-made messages. |
+| **Disconnect sheet** *(receiver)* | Remove the link and downloaded calls from this phone. |
+| **Check for updates automatically** | Look for a new version when the app opens. |
+| **Check for updates now** | Look right away. |
+
+The host's own options (format, folder, daily time, Google Sheets URL) stay on its main screen.
+
+**About** shows the version and links to what's new, the source code, *Report a problem* (GitHub Issues), the privacy summary, the license and the open-source libraries used.
+
+### Updates
+
+When a new release is published, Call Sync shows **"Update available"** at the top of the main screen (checked when the app opens; at most one quick request to GitHub).
+
+1. Tap the banner to read what's new, then tap **Update**.
+2. The first time, Android asks you to allow Call Sync to **install unknown apps**. Allow it, go back, and tap **Update** again.
+3. The new version downloads and Android's installer opens. Tap **Update**. Your settings and data are kept.
+
+Development builds ("Call Sync (dev)") don't update themselves.
+
+---
+
+## 7. The file and the sheet
 
 **Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`. The sheet also has an `ID` column.
 
@@ -168,7 +222,7 @@ New calls appear on receivers after the host has synced. The host syncs once a d
 
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
@@ -184,24 +238,29 @@ New calls appear on receivers after the host has synced. The host syncs once a d
 | Receiver: *"That isn't a Google Sheets link"* | Paste the `docs.google.com/spreadsheets/…` link, not the `/exec` URL. |
 | Receiver: *"doesn't look like a Call Sync sheet"* | The sheet has no **Call Records** tab with a *Number* column yet. Let the host sync first. |
 | Receiver: new calls don't show | The host hasn't synced since those calls. Tap **Sync now** on the host, then **Sync** on the receiver. |
+| Receiver: *"Set your country code in Settings to use WhatsApp"* | The number has no `+` code and no country code is set. Set it in **Settings → Country code for WhatsApp**. |
+| Receiver: WhatsApp opens the wrong person or says the number isn't on WhatsApp | Check the country code in Settings, or that the contact uses WhatsApp on that number. |
+| Update: *"Allow Call Sync to install updates…"* | Allow **Install unknown apps** for Call Sync on the screen that opens, go back and tap **Update** again. |
+| Update: *"Couldn't check for updates"* | No internet, or GitHub is busy. Try again later. |
 | *"App not installed"* when updating | The installed app was signed with a different key (e.g. an early test build). Uninstall it once, then install the release. |
 
 ---
 
-## 8. Privacy and security
+## 9. Privacy and security
 
 - **Your data stays with you.** Call data only goes to the folder you choose and to **your own** Google Sheet. The app has no servers, analytics or ads.
 - **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
 - **The script URL** lets anyone who has it add rows. Use a [token](#34-optional-protect-the-sheet-with-a-token) if that matters to you.
 - **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
+- **Network:** besides your Google Sheet, the only connection is the update check to GitHub (`api.github.com`), which sends nothing about you or your calls. Turn it off in Settings if you like.
 
 ---
 
-## 9. Releases
+## 10. Releases
 
-Releases are built by GitHub Actions. Each release is a GitHub Release containing a **signed APK** (`CallSync-x.y.z.apk`) and the Google Sheets script, with release notes generated from the commits.
+Releases are built by GitHub Actions. Each release is a GitHub Release containing a **signed APK** (`CallSync-x.y.z.apk`) and the Google Sheets script. Its notes come from that version's section in [`CHANGELOG.md`](CHANGELOG.md), and the app shows the same notes in its update dialog.
 
-### 9.1 One-time setup: create the signing key
+### 10.1 One-time setup: create the signing key
 
 Android only installs an update if it is signed with the **same key** as the installed app, so every release must use one permanent key. You create it once and store it as GitHub secrets.
 
@@ -237,26 +296,40 @@ Finally delete `callsync-release.jks.base64.txt`. **Keep `callsync-release.jks` 
 
 > The key files are listed in `.gitignore` so they can't be committed by accident. Never commit them.
 
-### 9.2 Make a release
+### 10.2 Make a release
+
+**First, write the release notes:** add a section for the new version at the top of [`CHANGELOG.md`](CHANGELOG.md) on `main`, e.g.
+
+```markdown
+## [1.3.0]
+
+### New
+- …
+
+### Fixed
+- …
+```
+
+(If there's no section for the version, the workflow falls back to GitHub's generated notes and shows a warning.)
 
 **Option A: one click in Actions** (works from the phone's browser too)
 
 1. Repository → **Actions** → **Release** (left side) → **Run workflow**.
-2. Type the version, e.g. `1.2.0`, and click **Run workflow**.
-3. After about 3–5 minutes a new release **v1.2.0** appears under **Releases** with `CallSync-1.2.0.apk`.
+2. Type the version, e.g. `1.3.0`, and click **Run workflow**.
+3. After about 3–5 minutes a new release **v1.3.0** appears under **Releases** with `CallSync-1.3.0.apk`. Phones with Call Sync see "Update available" the next time they open the app.
 
 **Option B: from the Releases page** (if you want to write the notes yourself)
 
 1. Repository → **Releases → Draft a new release**.
 2. **Choose a tag** → type `v1.2.0` → *Create new tag on publish*.
-3. Write a title and notes (or click *Generate release notes*), then **Publish release**.
+3. Write a title and notes, or leave the notes empty to use the CHANGELOG section. Then **Publish release**.
 4. The workflow builds the APK and attaches it to that release a few minutes later.
 
 **Option C: command line:** `gh release create v1.2.0 --generate-notes`, which works the same way as B.
 
 If a run fails, open it in the **Actions** tab. The error says what to fix, e.g. missing secrets or a version that already exists.
 
-### 9.3 Version numbers
+### 10.3 Version numbers
 
 Use `MAJOR.MINOR.PATCH` (e.g. `1.2.0`) and always go **higher** than the previous release:
 
@@ -266,7 +339,7 @@ Use `MAJOR.MINOR.PATCH` (e.g. `1.2.0`) and always go **higher** than the previou
 
 The workflow turns the version into Android's internal version code (`1.2.3` → `10203`), so phones accept each new release as an update. Minor and patch must stay between 0 and 99.
 
-### 9.4 Moving from test builds
+### 10.4 Moving from test builds
 
 The APKs sent before releases existed were signed with a temporary key. To switch a phone to releases:
 
@@ -276,13 +349,13 @@ The APKs sent before releases existed were signed with a temporary key. To switc
    - The host's file starts again from the calls still in the phone's call log. Older calls remain in the Google Sheet.
 3. **Receiver phones:** uninstall, install the release, choose Receiver and paste the share link again.
 
-### 9.5 Test builds
+### 10.5 Test builds
 
 Every push also runs **Build APK** in Actions, which produces a **dev** APK (artifact `CallSync-dev-apk`, signed with a throwaway test key). It installs as a separate app called **Call Sync (dev)** next to the real one, which is handy for trying changes before releasing.
 
 ---
 
-## 10. Building from source
+## 11. Building from source
 
 Requirements: JDK 17+ and the Android SDK (Android Studio includes both).
 
@@ -300,8 +373,11 @@ storePassword=your-password
 
 then run `./gradlew :app:assembleRelease -PversionName=1.2.0 -PversionCode=10200`.
 
-To check the receiver against a real sheet:
+To check the receiver against a real sheet (keep real links out of the code):
 `SHEET_LINK="https://docs.google.com/spreadsheets/d/…/edit" ./gradlew :app:testDebugUnitTest`
+
+**Screenshots** in `docs/screenshots/` are rendered from the real screens with demo data. They're regenerated by the **Screenshots** workflow (download the `screenshots` artifact) or locally:
+`./gradlew :app:testDebugUnitTest -Pscreenshots --tests '*Screenshots*'`
 
 ### Project layout
 
@@ -311,8 +387,19 @@ To check the receiver against a real sheet:
 | `…/export/` | CSV, Excel (.xlsx) and PDF writers (no third-party libraries) |
 | `…/sync/` | Host sync: read → store → write file → copy to folder → Google Sheets; daily schedule |
 | `…/remote/` | Receiver: share-link parsing, sheet download, CSV parsing, offline copy |
-| `…/ui/` | Screens: role picker, host, receiver (Jetpack Compose) |
+| `…/contact/` | Phone number matching and WhatsApp number formatting |
+| `…/update/` | Update check and download from GitHub releases |
+| `…/ui/` | Screens (Jetpack Compose): role picker, host, receiver call log, contact history, actions sheet, settings, quick texts, about |
+| `app/src/screenshotTest/` | Renders the README screenshots with demo data |
 | `apps-script/Code.gs` | Google Apps Script that receives uploads into the sheet |
 | `scripts/create-signing-key.sh` | Creates the release signing key |
 | `.github/workflows/build.yml` | Tests + dev APK on every push |
-| `.github/workflows/release.yml` | Signed release APK + GitHub Release |
+| `.github/workflows/release.yml` | Signed release APK + GitHub Release with notes from `CHANGELOG.md` |
+| `.github/workflows/screenshots.yml` | Regenerates the screenshots |
+| `CHANGELOG.md` | What changed in each version (used for release notes) |
+
+---
+
+## 12. License
+
+Call Sync is open source under the [MIT License](LICENSE). Contributions, bug reports and ideas are welcome in [Issues](https://github.com/pavan-98/call-sync/issues).
