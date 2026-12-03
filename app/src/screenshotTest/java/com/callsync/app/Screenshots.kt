@@ -38,6 +38,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.callsync.app.ui.DocumentScreen
+import com.callsync.app.ui.Document
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
 import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
@@ -211,8 +217,28 @@ class Screenshots {
 
     @Test fun s8_about() {
         val appVm = appVm(Role.RECEIVER)
-        rule.setContent { AppTheme { AboutScreen(appVm, onBack = {}) } }
+        rule.setContent { AppTheme { AboutScreen(appVm, onBack = {}, onOpenDocument = {}) } }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(path("8-about"))
+    }
+
+    @Test fun s9_whatsNew() {
+        rule.setContent { AppTheme { DocumentScreen(Document.CHANGELOG, currentVersion = "1.3.0", onBack = {}) } }
+        awaitText("Version")
+        rule.onRoot().captureRoboImage(path("9-whats-new"))
+    }
+
+    @Test fun s0_icon() {
+        rule.setContent {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.size(192.dp).clip(androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_background), null, androidx.compose.ui.Modifier.requiredSize(288.dp))
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null, androidx.compose.ui.Modifier.requiredSize(288.dp))
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("0-icon"))
     }
 }

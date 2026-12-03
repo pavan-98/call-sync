@@ -60,7 +60,11 @@ private fun App(appVm: AppViewModel) {
             }
             composable("connect") { ConnectScreen(vm = receiverVm, onDone = back, onBack = back, onOpenSettings = null) }
             composable("quickTexts") { QuickTextsScreen(onBack = back) }
-            composable("about") { AboutScreen(appVm, onBack = back) }
+            composable("about") { AboutScreen(appVm, onBack = back, onOpenDocument = { nav.navigate("document/${it.name}") }) }
+            composable("document/{name}") { entry ->
+                val document = Document.entries.firstOrNull { it.name == entry.arguments?.getString("name") } ?: Document.CHANGELOG
+                DocumentScreen(document, appVm.currentVersion, onBack = back)
+            }
             composable("contact/{key}") { entry ->
                 ContactScreen(
                     vm = receiverVm,

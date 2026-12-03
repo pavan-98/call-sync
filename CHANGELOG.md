@@ -2,6 +2,16 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.3.0]
+
+### New
+- **Call directly:** a new setting that starts calls straight away instead of opening the phone app. Android asks for the phone calls permission the first time you turn it on.
+- **New app icon.** On Android 13 and later it also follows your themed-icon colours.
+- **What's new** and the **license** now open inside the app.
+
+### Fixed
+- Opening **About** no longer opens GitHub pages by itself, and its rows now respond when tapped.
+
 ## [1.2.0]
 
 ### New

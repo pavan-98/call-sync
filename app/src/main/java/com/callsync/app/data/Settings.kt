@@ -51,6 +51,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("swipe_actions", true)
         set(v) = prefs.edit { putBoolean("swipe_actions", v) }
 
+    /** Receiver: start calls straight away (needs the phone permission) instead of opening the dialer. */
+    var directCall: Boolean
+        get() = prefs.getBoolean("direct_call", false)
+        set(v) = prefs.edit { putBoolean("direct_call", v) }
+
     var swipeLeftAction: SwipeLeftAction
         get() = enumPref("swipe_left", SwipeLeftAction.OPTIONS)
         set(v) = prefs.edit { putString("swipe_left", v.name) }

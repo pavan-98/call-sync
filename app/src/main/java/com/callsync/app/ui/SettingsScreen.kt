@@ -1,5 +1,8 @@
 package com.callsync.app.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
@@ -65,10 +69,16 @@ fun SettingsScreen(
     val settings = remember { Settings(context) }
     var syncOnOpen by remember { mutableStateOf(settings.receiverSyncOnOpen) }
     var swipe by remember { mutableStateOf(settings.swipeActions) }
+    var dialog by remember { mutableStateOf<String?>(null) }
+    var directCall by remember { mutableStateOf(settings.directCall && Actions.canCallDirectly(context)) }
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        directCall = granted
+        settings.directCall = granted
+        if (!granted) dialog = "callPermission"
+    }
     var swipeLeft by remember { mutableStateOf(settings.swipeLeftAction) }
     var countryCode by remember { mutableStateOf(settings.countryCode) }
     var autoUpdate by remember { mutableStateOf(settings.autoUpdateCheck) }
-    var dialog by remember { mutableStateOf<String?>(null) }
 
     Scaffold(
         topBar = {
@@ -108,6 +118,19 @@ fun SettingsScreen(
                     icon = Icons.Default.Refresh,
                     checked = syncOnOpen,
                     onChange = { syncOnOpen = it; settings.receiverSyncOnOpen = it },
+                )
+                SwitchRow(
+                    title = "Call directly",
+                    summary = if (directCall) "Calls start straight away" else "Opens the phone app with the number filled in",
+                    icon = Icons.Default.Call,
+                    checked = directCall,
+                    onChange = { on ->
+                        when {
+                            !on -> { directCall = false; settings.directCall = false }
+                            Actions.canCallDirectly(context) -> { directCall = true; settings.directCall = true }
+                            else -> callPermission.launch(Manifest.permission.CALL_PHONE)
+                        }
+                    },
                 )
                 SwitchRow(
                     title = "Swipe actions",
@@ -211,6 +234,13 @@ fun SettingsScreen(
                 settings.countryCode = code
                 dialog = null
             },
+        )
+        "callPermission" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Phone permission needed") },
+            text = { Text("To start calls straight away, Call Sync needs permission to make phone calls. You can allow it in the app's settings. Until then, calls open the phone app.") },
+            confirmButton = { TextButton(onClick = { dialog = null; Actions.openAppSettings(context) }) { Text("Open settings") } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Not now") } },
         )
         "disconnect" -> AlertDialog(
             onDismissRequest = { dialog = null },

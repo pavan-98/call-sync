@@ -76,15 +76,18 @@ fun GroupTitle(text: String) {
     )
 }
 
-/** One tappable row: icon, title, optional summary, optional trailing content. */
+/**
+ * One tappable row: icon, title, optional summary, optional trailing content.
+ * [onClick] is the last parameter, so `SettingRow("Title") { … }` runs the block on tap.
+ */
 @Composable
 fun SettingRow(
     title: String,
     summary: String? = null,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -116,7 +119,11 @@ fun SettingRow(
 
 @Composable
 fun SwitchRow(title: String, summary: String? = null, icon: ImageVector? = null, checked: Boolean, onChange: (Boolean) -> Unit) {
-    SettingRow(title = title, summary = summary, icon = icon, onClick = { onChange(!checked) }) {
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
+    SettingRow(
+        title = title,
+        summary = summary,
+        icon = icon,
+        trailing = { Switch(checked = checked, onCheckedChange = onChange) },
+        onClick = { onChange(!checked) },
+    )
 }

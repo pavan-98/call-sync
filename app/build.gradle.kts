@@ -17,6 +17,27 @@ fun signingValue(env: String, prop: String): String? =
 // Screenshot tests (README images) only run with -Pscreenshots; they need Robolectric.
 val screenshots = providers.gradleProperty("screenshots").isPresent
 
+// The changelog and license are shown inside the app (About → What's new / License).
+abstract class BundleDocs : DefaultTask() {
+    @get:InputFiles abstract val docs: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction fun copy() {
+        val dir = output.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        docs.forEach { it.copyTo(dir.resolve(it.name), overwrite = true) }
+    }
+}
+
+val bundleDocs = tasks.register<BundleDocs>("bundleDocs") {
+    docs.from(rootProject.file("CHANGELOG.md"), rootProject.file("LICENSE"))
+}
+
+androidComponents {
+    onVariants { variant -> variant.sources.assets?.addGeneratedSourceDirectory(bundleDocs, BundleDocs::output) }
+}
+
 val releaseKeystore = signingValue("CALLSYNC_KEYSTORE", "storeFile")
 val releaseStorePassword = signingValue("CALLSYNC_KEYSTORE_PASSWORD", "storePassword")
 

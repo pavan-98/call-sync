@@ -64,4 +64,28 @@ class ImprovementsTest {
         assertEquals(9_000_000L, r.apkSize)
         assertEquals("### New\n- Swipe", r.notes)
     }
+
+    @Test fun parsesChangelog() {
+        val blocks = com.callsync.app.ui.Markdown.parse(
+            "# Changelog\n\nIntro line\none.\n\n## [1.3.0]\n\n### New\n- **Call directly** setting\n\n## [1.2.0]\n- Swipe",
+        )
+        assertEquals(
+            listOf(
+                com.callsync.app.ui.Block.Paragraph("Intro line one."),
+                com.callsync.app.ui.Block.Version("1.3.0"),
+                com.callsync.app.ui.Block.Heading("New"),
+                com.callsync.app.ui.Block.Bullet("**Call directly** setting"),
+                com.callsync.app.ui.Block.Version("1.2.0"),
+                com.callsync.app.ui.Block.Bullet("Swipe"),
+            ),
+            blocks,
+        )
+    }
+
+    @Test fun bundledChangelogHasCurrentSection() {
+        // The top section is what the release workflow publishes and what the app shows first.
+        val text = java.io.File("../CHANGELOG.md").readText()
+        val first = com.callsync.app.ui.Markdown.parse(text).filterIsInstance<com.callsync.app.ui.Block.Version>().first()
+        assertTrue(Versions.isRelease(first.version))
+    }
 }

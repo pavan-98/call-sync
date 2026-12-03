@@ -1,15 +1,18 @@
 package com.callsync.app.ui
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.ContactsContract
 import android.provider.Settings as AndroidSettings
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.callsync.app.contact.PhoneNumbers
 import com.callsync.app.data.Messenger
@@ -18,9 +21,27 @@ import java.io.File
 
 /** Things the call log can do with a number, by handing over to the phone's own apps. */
 object Actions {
-    /** Opens the phone app with the number filled in; the user presses call. */
-    fun dial(context: Context, number: String) =
-        start(context, Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(number))), "No phone app found")
+    /**
+     * Calls the number. With "Call directly" on and the phone permission granted the call starts at once;
+     * otherwise the phone app opens with the number filled in and the user presses call.
+     */
+    fun dial(context: Context, number: String) {
+        val uri = Uri.parse("tel:" + Uri.encode(number))
+        if (Settings(context).directCall && canCallDirectly(context)) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_CALL, uri))
+                return
+            } catch (e: SecurityException) {
+                // Permission was taken away in the meantime: fall back to the dialer.
+            } catch (e: ActivityNotFoundException) {
+                // No app handles direct calls: fall back to the dialer.
+            }
+        }
+        start(context, Intent(Intent.ACTION_DIAL, uri), "No phone app found")
+    }
+
+    fun canCallDirectly(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
 
     fun sms(context: Context, number: String, text: String = "") {
         val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number)))
@@ -79,6 +100,14 @@ object Actions {
     fun canInstallUpdates(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 
     /** Settings page where the user allows Call Sync to install updates. */
+    /** Android's page for this app, where permissions can be allowed. */
+    fun openAppSettings(context: Context) = start(
+        context,
+        Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        "Open Settings → Apps → Call Sync → Permissions",
+    )
+
     fun openInstallPermission(context: Context) = start(
         context,
         Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))

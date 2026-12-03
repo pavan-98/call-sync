@@ -1,3 +1,5 @@
+<img src="docs/screenshots/0-icon.png" width="96" align="right" alt="Call Sync icon">
+
 # Call Sync
 
 [![Build APK](https://github.com/pavan-98/call-sync/actions/workflows/build.yml/badge.svg)](https://github.com/pavan-98/call-sync/actions/workflows/build.yml)
@@ -154,7 +156,7 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 
 - **The list:** newest calls first, grouped by day (*Today*, *Yesterday*, *Wed, 2 Dec*…). Each day shows its number of calls, missed calls and talk time.
   - ↙ green = incoming, ↗ = outgoing, ↙ red = missed, ⊘ = rejected/blocked.
-- **Call someone:** tap the call (or its 📞 button). Your phone app opens with the number filled in; press call.
+- **Call someone:** tap the call (or its 📞 button). Your phone app opens with the number filled in; press call. To skip that step, turn on **Settings → Call directly** and the call starts straight away.
 - **Swipe right → call** (green), **swipe left → message** (blue). The row springs back after the action. You can turn swipes off or choose what swipe-left does in Settings.
 - **Message options:** swipe left or long-press a call to get:
   - **Call**, **SMS**, **WhatsApp**, **Add to contacts**, **Copy** and **Share** the number, and **History**.
@@ -182,6 +184,7 @@ Open **⚙️ Settings** from the top of the main screen.
 | **Theme** | System default, Light or Dark. |
 | **Google Sheet link** *(receiver)* | Connect a different sheet. |
 | **Sync when the app opens** *(receiver)* | Download new calls every time you open the app. |
+| **Call directly** *(receiver)* | Off: tapping a call opens the phone app with the number filled in. On: the call starts straight away. Android asks for the *phone calls* permission the first time; if you refuse, calls keep opening the phone app. |
 | **Swipe actions / Swipe left** *(receiver)* | Turn swipes on or off; swipe-left shows message options, opens SMS, or opens WhatsApp. |
 | **Country code for WhatsApp** *(receiver)* | Added to numbers without a `+` code. |
 | **Quick texts** *(receiver)* | Add, edit, delete or reset the ready-made messages. |
@@ -191,7 +194,7 @@ Open **⚙️ Settings** from the top of the main screen.
 
 The host's own options (format, folder, daily time, Google Sheets URL) stay on its main screen.
 
-**About** shows the version and links to what's new, the source code, *Report a problem* (GitHub Issues), the privacy summary, the license and the open-source libraries used.
+**About** shows the version, **What's new** (the changes in every version, read inside the app), the privacy summary, the license and the open-source libraries used. Only **Source code** and **Report a problem** open GitHub in your browser, and only when you tap them.
 
 ### Updates
 
@@ -252,6 +255,7 @@ Development builds ("Call Sync (dev)") don't update themselves.
 - **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
 - **The script URL** lets anyone who has it add rows. Use a [token](#34-optional-protect-the-sheet-with-a-token) if that matters to you.
 - **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
+- **Permissions:** hosts need *call logs*; receivers need *phone calls* only if you turn on **Call directly**. Nothing else.
 - **Network:** besides your Google Sheet, the only connection is the update check to GitHub (`api.github.com`), which sends nothing about you or your calls. Turn it off in Settings if you like.
 
 ---

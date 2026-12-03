@@ -104,6 +104,9 @@ fun renderNotes(markdown: String): AnnotatedString = buildAnnotatedString {
     }
 }
 
+/** One line of Markdown with **bold**, `code` and [links](…) turned into plain styled text. */
+fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString { appendInline(text) }
+
 private fun AnnotatedString.Builder.appendInline(text: String) {
     // Handles **bold** and strips `code` / link brackets.
     val parts = text.replace("`", "").replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1").split("**")
