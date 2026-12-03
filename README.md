@@ -28,6 +28,8 @@ You can use just the host (to keep a file) or host + receivers.
 | <img src="docs/screenshots/3-receiver-call-log.png" width="200" alt="Receiver call log"> | <img src="docs/screenshots/4-swipe-to-call.png" width="200" alt="Swipe right to call"> | <img src="docs/screenshots/5-message-options.png" width="200" alt="Message options with quick texts"> | <img src="docs/screenshots/6-contact-history.png" width="200" alt="Contact history"> |
 | **Host** | **Choose a role** | **Settings** | **About** |
 | <img src="docs/screenshots/2-host.png" width="200" alt="Host screen"> | <img src="docs/screenshots/1-role-picker.png" width="200" alt="Role picker"> | <img src="docs/screenshots/7-settings.png" width="200" alt="Settings"> | <img src="docs/screenshots/8-about.png" width="200" alt="About"> |
+| **What's new** | | | |
+| <img src="docs/screenshots/9-whats-new.png" width="200" alt="What's new"> | | | |
 
 <sub>Screenshots use made-up demo data.</sub>
 
