@@ -88,7 +88,10 @@ object Actions {
     fun openUrl(context: Context, url: String) =
         start(context, Intent(Intent.ACTION_VIEW, Uri.parse(url)), "No browser found")
 
-    /** Opens Android's installer for a downloaded update. */
+    /**
+     * Opens Android's installer for a downloaded update. If Call Sync may not install apps yet, the
+     * installer asks for that itself in a pop-up and then carries on with the install.
+     */
     fun installApk(context: Context, file: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val intent = Intent(Intent.ACTION_VIEW)
@@ -97,9 +100,6 @@ object Actions {
         start(context, intent, "Couldn't open the installer")
     }
 
-    fun canInstallUpdates(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
-
-    /** Settings page where the user allows Call Sync to install updates. */
     /** Android's notification settings for this app. */
     fun openNotificationSettings(context: Context) = start(
         context,
@@ -115,13 +115,6 @@ object Actions {
         Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         "Open Settings → Apps → Call Sync → Permissions",
-    )
-
-    fun openInstallPermission(context: Context) = start(
-        context,
-        Intent(AndroidSettings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        "Open Settings → Apps → Call Sync → Install unknown apps",
     )
 
     private fun start(context: Context, intent: Intent, failMessage: String) {

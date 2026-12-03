@@ -107,11 +107,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Actions.openUrl(context, info.pageUrl)
             return
         }
-        if (!Actions.canInstallUpdates(context)) {
-            updateError = "Allow Call Sync to install updates, then come back and tap Update again."
-            Actions.openInstallPermission(context)
-            return
-        }
         if (downloadProgress != null) return
         updateError = null
         downloadProgress = 0f
@@ -119,12 +114,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val file = File(context.cacheDir, "updates/CallSync-${info.version}.apk")
                 withContext(Dispatchers.IO) {
-                    file.parentFile?.listFiles()?.forEach { it.delete() }
-                    UpdateChecker.download(url, file) { p -> viewModelScope.launch { downloadProgress = p } }
+                    // A finished download is kept, so backing out of the installer and tapping Update
+                    // again doesn't fetch the APK a second time. Older versions' files are removed.
+                    file.parentFile?.listFiles()?.filter { it != file }?.forEach { it.delete() }
+                    if (!file.exists()) {
+                        UpdateChecker.download(url, file) { p -> viewModelScope.launch { downloadProgress = p } }
+                    }
                 }
                 // Make sure it really is Call Sync before handing it to the installer.
                 val pkg = context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName
-                if (pkg != context.packageName) throw IllegalStateException("The downloaded file isn't a Call Sync update.")
+                if (pkg != context.packageName) {
+                    file.delete()
+                    throw IllegalStateException("The downloaded file isn't a Call Sync update.")
+                }
+                // Hand the APK straight to Android's installer, even if Call Sync isn't yet allowed to
+                // install apps: the installer then shows its own pop-up with a Settings switch, and once
+                // it's turned on it goes on to the install prompt by itself. No trip through Settings
+                // and no second tap on Update.
                 Actions.installApk(context, file)
             } catch (e: Exception) {
                 updateError = "Update failed: ${e.message ?: "unknown error"}"
