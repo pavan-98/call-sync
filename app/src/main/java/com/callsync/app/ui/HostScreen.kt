@@ -57,6 +57,7 @@ import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import com.callsync.app.data.CallDatabase
 import com.callsync.app.data.Settings
+import com.callsync.app.data.UploadInterval
 import com.callsync.app.export.ExportFormat
 import com.callsync.app.sync.SyncManager
 import com.callsync.app.sync.SyncScheduler
@@ -87,6 +88,9 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
     var status by remember { mutableStateOf(statusText(settings)) }
     var total by remember { mutableIntStateOf(0) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var showIntervalPicker by remember { mutableStateOf(false) }
+    var interval by remember { mutableStateOf(settings.uploadInterval) }
+    var afterCall by remember { mutableStateOf(settings.uploadAfterCall) }
 
     fun runSync() {
         if (syncing) return
@@ -154,6 +158,12 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
             Section("Status") {
                 Text("$total calls recorded", style = MaterialTheme.typography.titleMedium)
                 Text(status, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (autoSync) "Automatic: " + SyncScheduler.describe(interval, afterCall, hour, minute).replaceFirstChar { it.lowercase() }
+                    else "Automatic updates are off.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(onClick = { runSync() }, enabled = hasPermission && !syncing) {
                         if (syncing) {
@@ -206,9 +216,9 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                 }
             }
 
-            Section("Daily update") {
+            Section("Automatic updates") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Update automatically every day", Modifier.weight(1f))
+                    Text("Update automatically", Modifier.weight(1f))
                     Switch(checked = autoSync, onCheckedChange = {
                         autoSync = it
                         settings.autoSync = it
@@ -217,13 +227,34 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                 }
                 if (autoSync) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Time", Modifier.weight(1f))
-                        OutlinedButton(onClick = { showTimePicker = true }) {
-                            Text(String.format(Locale.US, "%02d:%02d", hour, minute))
+                        Text("How often", Modifier.weight(1f))
+                        OutlinedButton(onClick = { showIntervalPicker = true }) { Text(interval.label) }
+                    }
+                    if (interval == UploadInterval.DAILY) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Time", Modifier.weight(1f))
+                            OutlinedButton(onClick = { showTimePicker = true }) {
+                                Text(String.format(Locale.US, "%02d:%02d", hour, minute))
+                            }
                         }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Also right after each call")
+                            Text(
+                                "New calls reach the sheet within about two minutes.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = afterCall, onCheckedChange = {
+                            afterCall = it
+                            settings.uploadAfterCall = it
+                            SyncScheduler.schedule(context, replace = true)
+                        })
+                    }
                     Text(
-                        "Android may run it a little later to save battery. For reliable daily updates, set battery usage for Call Sync to \"Unrestricted\".",
+                        "Android may run updates a little later to save battery. For reliable updates, set battery usage for Call Sync to \"Unrestricted\".",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -251,6 +282,22 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showIntervalPicker) {
+        ChoiceDialog(
+            title = "Upload new calls",
+            options = UploadInterval.entries.map { it to it.label },
+            selected = interval,
+            note = "More often means receivers see calls sooner. Each check only sends calls the sheet doesn't have yet.",
+            onDismiss = { showIntervalPicker = false },
+            onSelect = {
+                interval = it
+                settings.uploadInterval = it
+                SyncScheduler.schedule(context, replace = true)
+                showIntervalPicker = false
+            },
+        )
     }
 
     if (showTimePicker) {

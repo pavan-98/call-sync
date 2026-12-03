@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.callsync.app.data.Settings
 import com.callsync.app.remote.ReceiverRepository
 import com.callsync.app.remote.RemoteCall
+import com.callsync.app.notify.Alerts
+import com.callsync.app.sync.SyncScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,9 +40,12 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         viewModelScope.launch {
             try {
-                calls = withContext(Dispatchers.IO) { repo.refresh(newLink) }
+                val oldLink = link
+                calls = withContext(Dispatchers.IO) { repo.refresh(newLink).calls }
                 link = settings.receiverSheetLink
                 lastFetch = settings.receiverLastFetch
+                // Start (or move) the background check to this sheet.
+                if (oldLink != link) SyncScheduler.schedule(getApplication(), replace = true)
                 onSuccess()
             } catch (e: Exception) {
                 error = friendly(e)
@@ -52,7 +57,17 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Called when the app comes to the foreground: pull new calls if the list is more than a minute old. */
     fun syncIfStale() {
+        reloadIfUpdated()
         if (settings.receiverSyncOnOpen && link.isNotEmpty() && System.currentTimeMillis() - lastFetch > 60_000) sync()
+    }
+
+    /** Shows what the background check downloaded since the list was last loaded. */
+    fun reloadIfUpdated() {
+        if (loading || settings.receiverLastFetch <= lastFetch) return
+        viewModelScope.launch {
+            calls = withContext(Dispatchers.IO) { repo.cached() }
+            lastFetch = settings.receiverLastFetch
+        }
     }
 
     /** All calls with the same person, newest first. */
@@ -60,6 +75,8 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         repo.clear()
+        SyncScheduler.schedule(getApplication(), replace = true)
+        Alerts.clear(getApplication())
         calls = emptyList()
         link = ""
         lastFetch = 0L

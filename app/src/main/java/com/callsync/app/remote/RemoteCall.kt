@@ -18,6 +18,8 @@ data class RemoteCall(
     /** Parsed date for grouping; null if the sheet's date couldn't be read. */
     val date: LocalDate?,
     val time: LocalTime?,
+    /** The sheet's ID column, or date, time and number when there is none. */
+    val id: String = "$dateText|$timeText|$number",
 ) {
     val kind: Kind = Kind.of(type)
 
@@ -71,6 +73,7 @@ object SheetTable {
         val name = col("name", "contact")
         val duration = col("duration")
         val durationSec = col("duration (sec)", "duration sec", "seconds")
+        val id = col("id")
 
         fun List<String>.at(i: Int) = if (i in indices) this[i].trim() else ""
 
@@ -90,6 +93,7 @@ object SheetTable {
                     durationSec = sec,
                     date = parseDate(dateText),
                     time = runCatching { LocalTime.parse(timeText, TIME_FORMAT) }.getOrNull(),
+                    id = r.at(id).ifBlank { "$dateText|$timeText|${r.at(number)}" },
                 )
             }
             .sortedWith(compareByDescending<RemoteCall> { it.date }.thenByDescending { it.time })

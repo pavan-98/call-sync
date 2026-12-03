@@ -67,4 +67,25 @@ class ReceiverTest {
         println("Dialable: ${result.calls.count { it.dialable }}, with date parsed: ${result.calls.count { it.date != null }}")
         assertTrue(result.calls.isNotEmpty())
     }
+
+    /** Live check: the short download merged into an older copy gives the same calls as a full download. */
+    @Test
+    fun incrementalMatchesFullOnRealSheet() {
+        val link = System.getenv("SHEET_LINK")
+        assumeTrue(!link.isNullOrBlank())
+        val ref = SheetRef.parse(link!!)!!
+        val full = SheetDownloader.fetch(ref)
+        val rows = CsvParser.parse(full.csv)
+        val plan = com.callsync.app.remote.Incremental.plan(rows)!!
+        // Pretend the cache is older: drop the last days, then catch up with a short download.
+        val stale = listOf(rows.first()) + rows.drop(1).filter { it[plan.dateColumn] < plan.since }
+        val stalePlan = com.callsync.app.remote.Incremental.plan(stale)!!
+        val recent = SheetDownloader.fetchQuery(ref, full.tabParam, com.callsync.app.remote.Incremental.query(stalePlan))
+        val merged = com.callsync.app.remote.Incremental.merge(stale, CsvParser.parse(recent), stalePlan)!!
+        println("Full ${full.csv.length} bytes, short ${recent.length} bytes, since ${stalePlan.since}")
+        assertEquals(
+            SheetTable.toCalls(rows).map { it.id }.sorted(),
+            SheetTable.toCalls(merged).map { it.id }.sorted(),
+        )
+    }
 }

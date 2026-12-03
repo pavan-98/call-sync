@@ -100,6 +100,15 @@ object Actions {
     fun canInstallUpdates(context: Context): Boolean = context.packageManager.canRequestPackageInstalls()
 
     /** Settings page where the user allows Call Sync to install updates. */
+    /** Android's notification settings for this app. */
+    fun openNotificationSettings(context: Context) = start(
+        context,
+        Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        "Open Settings → Apps → Call Sync → Notifications",
+    )
+
     /** Android's page for this app, where permissions can be allowed. */
     fun openAppSettings(context: Context) = start(
         context,

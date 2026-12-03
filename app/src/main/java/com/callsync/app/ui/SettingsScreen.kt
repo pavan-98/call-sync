@@ -53,6 +53,14 @@ import com.callsync.app.data.Settings
 import com.callsync.app.data.SwipeLeftAction
 import com.callsync.app.data.ThemeMode
 import java.util.Locale
+import android.os.Build
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Warning
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.callsync.app.data.AlertMode
+import com.callsync.app.data.CheckInterval
+import com.callsync.app.notify.Alerts
+import com.callsync.app.sync.SyncScheduler
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,6 +87,17 @@ fun SettingsScreen(
     var swipeLeft by remember { mutableStateOf(settings.swipeLeftAction) }
     var countryCode by remember { mutableStateOf(settings.countryCode) }
     var autoUpdate by remember { mutableStateOf(settings.autoUpdateCheck) }
+    var alertMode by remember { mutableStateOf(settings.alertMode) }
+    var checkInterval by remember { mutableStateOf(settings.checkInterval) }
+    var canNotify by remember { mutableStateOf(Alerts.canNotify(context)) }
+    LifecycleResumeEffect(Unit) {
+        canNotify = Alerts.canNotify(context) // the user may come back from Android's settings
+        onPauseOrDispose { }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        canNotify = granted
+        if (!granted) Actions.openNotificationSettings(context)
+    }
 
     Scaffold(
         topBar = {
@@ -119,6 +138,32 @@ fun SettingsScreen(
                     checked = syncOnOpen,
                     onChange = { syncOnOpen = it; settings.receiverSyncOnOpen = it },
                 )
+                SettingRow(
+                    title = "New-call notifications",
+                    summary = when {
+                        alertMode == AlertMode.OFF -> "Off"
+                        !canNotify -> alertMode.label + " · blocked by Android"
+                        else -> alertMode.label + " · checked " + checkInterval.label.lowercase()
+                    },
+                    icon = Icons.Default.Notifications,
+                ) { dialog = "alerts" }
+                if (alertMode != AlertMode.OFF) {
+                    if (!canNotify) {
+                        SettingRow(
+                            title = "Allow notifications",
+                            summary = "Android is blocking Call Sync's notifications. Tap to allow them.",
+                            icon = Icons.Default.Warning,
+                        ) {
+                            if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else Actions.openNotificationSettings(context)
+                        }
+                    }
+                    SettingRow(
+                        title = "Check for new calls",
+                        summary = checkInterval.label + " (in the background)",
+                        icon = AppIcons.History,
+                    ) { dialog = "checkInterval" }
+                }
                 SwitchRow(
                     title = "Call directly",
                     summary = if (directCall) "Calls start straight away" else "Opens the phone app with the number filled in",
@@ -232,6 +277,35 @@ fun SettingsScreen(
                 val code = if (digits.isEmpty()) "" else "+$digits"
                 countryCode = code
                 settings.countryCode = code
+                dialog = null
+            },
+        )
+        "alerts" -> ChoiceDialog(
+            title = "New-call notifications",
+            options = AlertMode.entries.map { it to it.label },
+            selected = alertMode,
+            note = "Call Sync checks the sheet in the background and tells you about new calls from the host phone.",
+            onDismiss = { dialog = null },
+            onSelect = {
+                alertMode = it
+                settings.alertMode = it
+                SyncScheduler.schedule(context, replace = false)
+                dialog = null
+                if (it != AlertMode.OFF && !canNotify && Build.VERSION.SDK_INT >= 33) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+        )
+        "checkInterval" -> ChoiceDialog(
+            title = "Check for new calls",
+            options = CheckInterval.entries.map { it to it.label },
+            selected = checkInterval,
+            note = "Each check downloads only the last few days, so it uses very little data. Android may check a little later to save battery.",
+            onDismiss = { dialog = null },
+            onSelect = {
+                checkInterval = it
+                settings.checkInterval = it
+                SyncScheduler.schedule(context, replace = true)
                 dialog = null
             },
         )

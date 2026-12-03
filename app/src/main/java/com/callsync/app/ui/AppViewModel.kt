@@ -33,6 +33,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** A newer release than this app, if one was found. */
     var update by mutableStateOf<ReleaseInfo?>(null); private set
     var showUpdateDialog by mutableStateOf(false)
+
+    /** Contact to open once the screens are ready (set when a notification is tapped). */
+    var openContact by mutableStateOf<String?>(null)
     var checking by mutableStateOf(false); private set
     /** Result of the last check, shown in Settings. */
     var checkMessage by mutableStateOf<String?>(null); private set

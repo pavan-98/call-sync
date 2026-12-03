@@ -18,7 +18,10 @@ object SheetDownloader {
 
     class NotFoundException : IOException("Sheet not found. Check the link.")
 
-    /** Returns the calls, newest first. Tries the "Call Records" tab, then the tab in the link, then the first tab. */
+    /**
+     * Downloads the whole sheet; returns the CSV and the calls, newest first. Tries the "Call Records"
+     * tab, then the tab in the link, then the first tab, and reports which one worked.
+     */
     fun fetch(ref: SheetRef): FetchResult {
         val attempts = buildList {
             add("sheet=" + URLEncoder.encode(TAB_NAME, "UTF-8").replace("+", "%20"))
@@ -30,7 +33,7 @@ object SheetDownloader {
         for (tab in attempts) {
             val csv = download(ref.id, tab)
             try {
-                return FetchResult(csv, SheetTable.toCalls(CsvParser.parse(csv)))
+                return FetchResult(csv, SheetTable.toCalls(CsvParser.parse(csv)), tab)
             } catch (e: SheetTable.MissingColumnsException) {
                 lastError = e // empty or different tab: try the next one
             }
@@ -38,10 +41,17 @@ object SheetDownloader {
         throw lastError ?: SheetTable.MissingColumnsException()
     }
 
-    class FetchResult(val csv: String, val calls: List<RemoteCall>)
+    class FetchResult(val csv: String, val calls: List<RemoteCall>, val tabParam: String)
 
-    private fun download(id: String, tabParam: String): String {
-        val query = listOf("tqx=out:csv", "headers=1", tabParam, "nocache=${System.currentTimeMillis()}")
+    /** Downloads only the rows a [query] selects (see [Incremental]); throws if Google rejects the query. */
+    fun fetchQuery(ref: SheetRef, tabParam: String, query: String): String {
+        val csv = download(ref.id, tabParam, "tq=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
+        if (Incremental.isError(csv)) throw IOException("Google Sheets couldn't run the query")
+        return csv
+    }
+
+    private fun download(id: String, tabParam: String, extra: String = ""): String {
+        val query = listOf("tqx=out:csv", "headers=1", tabParam, extra, "nocache=${System.currentTimeMillis()}")
             .filter { it.isNotEmpty() }.joinToString("&")
         val url = URL("https://docs.google.com/spreadsheets/d/$id/gviz/tq?$query")
         val conn = (url.openConnection() as HttpURLConnection).apply {

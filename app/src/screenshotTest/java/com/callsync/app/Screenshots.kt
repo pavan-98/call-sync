@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.activity.ComponentActivity
@@ -112,6 +114,8 @@ class Screenshots {
             receiverLastFetch = System.currentTimeMillis() - 5 * 60_000
             receiverSyncOnOpen = false
             countryCode = "+91"
+            askedNotificationPermission = true
+            receiverLastFullFetch = System.currentTimeMillis()
             format = ExportFormat.XLSX
             sheetsUrl = "https://script.google.com/macros/s/AKfycbDemo0123456789/exec"
             lastSyncAt = System.currentTimeMillis() - 30 * 60_000
@@ -240,5 +244,14 @@ class Screenshots {
         }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(path("0-icon"))
+    }
+
+    @Test fun s10_dateFilter() {
+        val vm = receiverVm()
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onNodeWithText("Date").performClick()
+        awaitText("Last 7 days")
+        rule.onRoot().captureRoboImage(path("10-date-filter"))
     }
 }

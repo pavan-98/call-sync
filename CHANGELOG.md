@@ -2,6 +2,17 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.4.0]
+
+### New
+- **Faster updates from the host:** choose how often it uploads (every 15 minutes, 30 minutes, hour, or once a day), and it also uploads within about two minutes after each call.
+- **Missed-call notifications on receivers:** Call Sync checks the sheet in the background and tells you about new missed calls, with a **Call back** button. Choose *Missed calls*, *All new calls* or *Off*, and how often to check, in Settings.
+- **Date filter in the call log:** Today, Yesterday, Last 7 days, Last 30 days, This month, or pick a day or a range in a calendar.
+
+### Changed
+- **Much smaller downloads:** receivers download only the last few days of the sheet (a few KB instead of the whole sheet). The whole sheet is still downloaded once a day.
+- Host syncs that find no new calls no longer rewrite the file.
+
 ## [1.3.1]
 
 ### Changed

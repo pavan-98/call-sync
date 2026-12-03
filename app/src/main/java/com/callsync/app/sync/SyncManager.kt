@@ -35,13 +35,13 @@ class SyncManager(context: Context) {
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
 
-    @Synchronized
-    fun sync(): Result {
+    /** One sync at a time across the app (the regular upload, the after-call upload and "Sync now"). */
+    fun sync(): Result = synchronized(LOCK) {
         val result = runCatching { doSync() }.getOrElse { Result(false, "Sync failed: ${it.message ?: it.javaClass.simpleName}") }
         settings.lastSyncAt = System.currentTimeMillis()
         settings.lastSyncOk = result.ok
         settings.lastSyncMessage = result.message
-        return result
+        result
     }
 
     private fun doSync(): Result {
@@ -50,19 +50,27 @@ class SyncManager(context: Context) {
         // Re-read a 2-day overlap so nothing is missed; duplicates are ignored by the database.
         val since = (db.latestDate() - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L)
         val added = db.insertAll(CallLogReader.readSince(ctx, since))
-        val all = db.all()
-
-        val local = writeLocalFile(ctx, settings.format, settings.fileName, all)
-        val parts = mutableListOf("$added new call${if (added == 1) "" else "s"}, ${all.size} total")
+        val total = db.count()
+        val parts = mutableListOf("$added new call${if (added == 1) "" else "s"}, $total total")
         var ok = true
         var retryable = false
 
-        settings.folderUri?.let { folder ->
+        // Frequent syncs usually find nothing new: then the file (and the copy in the folder) is already current.
+        val existing = File(exportDir(ctx), settings.fileName)
+        val folderCurrent = settings.folderUri == null || settings.documentUri != null
+        val local = if (added == 0 && existing.exists() && folderCurrent) {
+            null
+        } else {
+            writeLocalFile(ctx, settings.format, settings.fileName, db.all())
+        }
+
+        if (local != null) settings.folderUri?.let { folder ->
             try {
                 copyToFolder(Uri.parse(folder), local)
                 parts += "saved ${local.name}"
             } catch (e: Exception) {
                 ok = false
+                settings.documentUri = null // look the file up again next time
                 parts += "could not save to folder (${e.message}) — choose the folder again"
             }
         }
@@ -114,6 +122,8 @@ class SyncManager(context: Context) {
     }
 
     companion object {
+        private val LOCK = Any()
+
         /** Directory inside the app that holds the latest export (shared through FileProvider). */
         fun exportDir(context: Context): File = File(context.filesDir, "exports").apply { mkdirs() }
 

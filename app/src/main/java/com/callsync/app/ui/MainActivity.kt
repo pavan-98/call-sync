@@ -1,5 +1,6 @@
 package com.callsync.app.ui
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -8,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,7 +24,19 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SyncScheduler.schedule(this, replace = false)
+        if (savedInstanceState == null) appVm.openContact = intent.getStringExtra(EXTRA_CONTACT)
         setContent { App(appVm) }
+    }
+
+    /** A notification was tapped while the app was open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_CONTACT)?.let { appVm.openContact = it }
+    }
+
+    companion object {
+        /** Contact key to open (from a missed-call notification). */
+        const val EXTRA_CONTACT = "contact_key"
     }
 }
 
@@ -33,6 +47,13 @@ private fun App(appVm: AppViewModel) {
         val receiverVm: ReceiverViewModel = viewModel()
         val banner: @Composable () -> Unit = { UpdateBanner(appVm) }
         val back: () -> Unit = { nav.popBackStack() }
+
+        // Opened from a notification about one call: show that person's calls.
+        LaunchedEffect(appVm.openContact) {
+            val key = appVm.openContact ?: return@LaunchedEffect
+            appVm.openContact = null
+            if (appVm.role == Role.RECEIVER) nav.navigate("contact/" + Uri.encode(key)) { launchSingleTop = true }
+        }
 
         NavHost(
             navController = nav,

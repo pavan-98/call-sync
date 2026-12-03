@@ -19,6 +19,28 @@ enum class SwipeLeftAction(val label: String) {
     WHATSAPP("Open WhatsApp"),
 }
 
+/** Host: how often new calls are uploaded in the background. [minutes] = null means once a day at the chosen time. */
+enum class UploadInterval(val label: String, val minutes: Int?) {
+    MIN_15("Every 15 minutes", 15),
+    MIN_30("Every 30 minutes", 30),
+    HOUR("Every hour", 60),
+    DAILY("Once a day", null),
+}
+
+/** Receiver: how often the sheet is checked in the background. */
+enum class CheckInterval(val label: String, val minutes: Int) {
+    MIN_15("Every 15 minutes", 15),
+    MIN_30("Every 30 minutes", 30),
+    HOUR("Every hour", 60),
+}
+
+/** Receiver: which new calls raise a notification. */
+enum class AlertMode(val label: String) {
+    MISSED("Missed calls"),
+    ALL("All new calls"),
+    OFF("Off"),
+}
+
 class Settings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -36,6 +58,37 @@ class Settings(context: Context) {
     var receiverLastFetch: Long
         get() = prefs.getLong("receiver_last_fetch", 0L)
         set(v) = prefs.edit { putLong("receiver_last_fetch", v) }
+
+    /** Receiver: when the whole sheet was last downloaded (in between, only recent days are fetched). */
+    var receiverLastFullFetch: Long
+        get() = prefs.getLong("receiver_last_full_fetch", 0L)
+        set(v) = prefs.edit { putLong("receiver_last_full_fetch", v) }
+
+    /** Receiver: the gviz tab parameter that worked for this sheet (e.g. "sheet=Call%20Records"). */
+    var receiverTabParam: String
+        get() = prefs.getString("receiver_tab_param", null).orEmpty()
+        set(v) = prefs.edit { putString("receiver_tab_param", v) }
+
+    /** Receiver: notify about new calls found by the background check. */
+    var alertMode: AlertMode
+        get() = enumPref("alert_mode", AlertMode.MISSED)
+        set(v) = prefs.edit { putString("alert_mode", v.name) }
+
+    var checkInterval: CheckInterval
+        get() = enumPref("check_interval", CheckInterval.MIN_15)
+        set(v) = prefs.edit { putString("check_interval", v.name) }
+
+    /** Receiver: whether the notification permission has been asked for once (so it isn't asked again and again). */
+    var askedNotificationPermission: Boolean
+        get() = prefs.getBoolean("asked_notification_permission", false)
+        set(v) = prefs.edit { putBoolean("asked_notification_permission", v) }
+
+    /** Receiver: calls announced since the app was last opened, one line each (newest first). */
+    var pendingAlerts: List<String>
+        get() = prefs.getString("pending_alerts", null)?.let { json ->
+            runCatching { JSONArray(json).let { a -> List(a.length()) { a.getString(it) } } }.getOrNull()
+        }.orEmpty()
+        set(v) = prefs.edit { putString("pending_alerts", JSONArray(v).toString()) }
 
     var theme: ThemeMode
         get() = enumPref("theme", ThemeMode.SYSTEM)
@@ -115,6 +168,15 @@ class Settings(context: Context) {
     var autoSync: Boolean
         get() = prefs.getBoolean("auto_sync", true)
         set(v) = prefs.edit { putBoolean("auto_sync", v) }
+
+    var uploadInterval: UploadInterval
+        get() = enumPref("upload_interval", UploadInterval.MIN_30)
+        set(v) = prefs.edit { putString("upload_interval", v.name) }
+
+    /** Host: also upload shortly after each call ends (Android tells the app when the call log changes). */
+    var uploadAfterCall: Boolean
+        get() = prefs.getBoolean("upload_after_call", true)
+        set(v) = prefs.edit { putBoolean("upload_after_call", v) }
 
     var syncHour: Int
         get() = prefs.getInt("sync_hour", 23)

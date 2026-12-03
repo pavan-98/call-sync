@@ -59,6 +59,23 @@ import com.callsync.app.data.SwipeLeftAction
 import com.callsync.app.remote.RemoteCall
 import com.callsync.app.remote.RemoteCall.Kind
 import java.util.Locale
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDateRangePickerState
+import com.callsync.app.data.AlertMode
+import com.callsync.app.notify.Alerts
+import java.time.LocalDate
 
 private enum class Filter(val label: String, val matches: (Kind) -> Boolean) {
     ALL("All", { true }),
@@ -174,13 +191,31 @@ private fun CallLogScreen(
     val swipeLeft = remember { settings.swipeLeftAction }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    var dateFilter by rememberSaveable(saver = DATE_FILTER_SAVER) { mutableStateOf(DateFilter()) }
     var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
 
-    val shown = remember(vm.calls, query, filter) {
+    // Opening the call log counts as seeing the calls the notification announced.
+    LifecycleResumeEffect(Unit) {
+        Alerts.clear(context)
+        onPauseOrDispose { }
+    }
+    // Ask once for permission to show missed-call notifications (Android 13+).
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 && settings.alertMode != AlertMode.OFF &&
+            !settings.askedNotificationPermission && !Alerts.canNotify(context)
+        ) {
+            settings.askedNotificationPermission = true
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val shown = remember(vm.calls, query, filter, dateFilter) {
+        val today = LocalDate.now()
         val q = query.trim().lowercase(Locale.getDefault())
         val digits = q.filter { it.isDigit() }
         vm.calls.filter { c ->
-            filter.matches(c.kind) && (
+            filter.matches(c.kind) && dateFilter.matches(c.date, today) && (
                 q.isEmpty() ||
                     c.name.lowercase(Locale.getDefault()).contains(q) ||
                     c.number.lowercase(Locale.getDefault()).contains(q) ||
@@ -247,6 +282,7 @@ private fun CallLogScreen(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                DateChip(dateFilter, onChange = { dateFilter = it })
                 Filter.entries.forEach { f ->
                     FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
                 }
@@ -260,8 +296,11 @@ private fun CallLogScreen(
                     if (shown.isEmpty()) {
                         item {
                             Text(
-                                if (vm.calls.isEmpty()) "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
-                                else "No calls match.",
+                                when {
+                                    vm.calls.isEmpty() -> "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
+                                    dateFilter.active -> "No calls match on these dates."
+                                    else -> "No calls match."
+                                },
                                 Modifier.padding(24.dp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -319,4 +358,81 @@ private fun SpinningRefresh(spinning: Boolean) {
         contentDescription = null,
         modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = rotation.value },
     )
+}
+
+private val DATE_FILTER_SAVER = androidx.compose.runtime.saveable.Saver<androidx.compose.runtime.MutableState<DateFilter>, List<String>>(
+    save = { it.value.save() },
+    restore = { mutableStateOf(DateFilter.restore(it)) },
+)
+
+/** "Date" chip: a menu of common ranges, or pick days in a calendar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateChip(value: DateFilter, onChange: (DateFilter) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var picker by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = value.active,
+            onClick = { menu = true },
+            label = { Text(value.label()) },
+            leadingIcon = { Icon(AppIcons.Calendar, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (value.active) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Clear date",
+                        modifier = Modifier.size(18.dp).clickable { onChange(DateFilter()) },
+                    )
+                } else {
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            },
+        )
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DatePreset.entries.forEach { preset ->
+                DropdownMenuItem(
+                    text = { Text(preset.label) },
+                    trailingIcon = if (value.preset == preset) ({ Icon(Icons.Default.Check, contentDescription = "Selected") }) else null,
+                    onClick = {
+                        menu = false
+                        if (preset == DatePreset.CUSTOM) picker = true else onChange(DateFilter(preset))
+                    },
+                )
+            }
+        }
+    }
+    if (picker) {
+        val zone = java.time.ZoneOffset.UTC
+        val todayMillis = LocalDate.now().atStartOfDay(zone).toInstant().toEpochMilli()
+        val range = value.range()
+        val state = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = range?.start?.atStartOfDay(zone)?.toInstant()?.toEpochMilli(),
+            initialSelectedEndDateMillis = range?.endInclusive?.atStartOfDay(zone)?.toInstant()?.toEpochMilli(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
+            },
+        )
+        fun day(millis: Long?) = millis?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        DatePickerDialog(
+            onDismissRequest = { picker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = state.selectedStartDateMillis != null,
+                    onClick = {
+                        picker = false
+                        onChange(DateFilter(DatePreset.CUSTOM, day(state.selectedStartDateMillis), day(state.selectedEndDateMillis)))
+                    },
+                ) { Text("Show") }
+            },
+            dismissButton = { TextButton(onClick = { picker = false }) { Text("Cancel") } },
+        ) {
+            DateRangePicker(
+                state = state,
+                title = { Text("Pick a day or a range", Modifier.padding(start = 24.dp, top = 16.dp)) },
+                showModeToggle = false,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
