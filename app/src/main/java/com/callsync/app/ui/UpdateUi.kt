@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -108,9 +109,22 @@ fun renderNotes(markdown: String): AnnotatedString = buildAnnotatedString {
 fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString { appendInline(text) }
 
 private fun AnnotatedString.Builder.appendInline(text: String) {
-    // Handles **bold** and strips `code` / link brackets.
+    // Handles **bold** and *italic*, and strips `code` / link brackets.
     val parts = text.replace("`", "").replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1").split("**")
     parts.forEachIndexed { i, part ->
-        if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(part) } else append(part)
+        if (i % 2 == 1) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { appendItalic(part) } else appendItalic(part)
     }
 }
+
+/** *Text between single asterisks* in italics. A lone asterisk, as in "5 * 3", is kept as it is. */
+private fun AnnotatedString.Builder.appendItalic(text: String) {
+    var last = 0
+    for (m in ITALIC.findAll(text)) {
+        append(text.substring(last, m.range.first))
+        withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(m.groupValues[1]) }
+        last = m.range.last + 1
+    }
+    append(text.substring(last))
+}
+
+private val ITALIC = Regex("""\*([^*\s](?:[^*]*[^*\s])?)\*""")

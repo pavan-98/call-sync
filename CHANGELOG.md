@@ -8,6 +8,9 @@ All notable changes to Call Sync. The section for a version becomes its release 
 - **Easier updates:** tapping **Update** downloads the new version and goes straight to Android's install pop-up. If Call Sync isn't allowed to install apps yet, that pop-up has a switch to allow it and then carries on with the install, so you no longer get sent to Settings and have to tap Update again.
 - If you back out of the install, tapping **Update** again uses the version already downloaded.
 
+### Fixed
+- Words in *italics* in What's new and in the update notes no longer show asterisks around them.
+
 ## [1.4.0]
 
 ### New

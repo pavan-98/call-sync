@@ -88,4 +88,13 @@ class ImprovementsTest {
         val first = com.callsync.app.ui.Markdown.parse(text).filterIsInstance<com.callsync.app.ui.Block.Version>().first()
         assertTrue(Versions.isRelease(first.version))
     }
+
+    @Test fun releaseNotesItalicAndBold() {
+        val s = com.callsync.app.ui.inlineMarkdown("Choose *Missed calls* or **Call back**, 5 * 3 stays")
+        assertEquals("Choose Missed calls or Call back, 5 * 3 stays", s.text)
+        val italic = s.spanStyles.single { it.item.fontStyle == androidx.compose.ui.text.font.FontStyle.Italic }
+        assertEquals("Missed calls", s.text.substring(italic.start, italic.end))
+        val bold = s.spanStyles.single { it.item.fontWeight == androidx.compose.ui.text.font.FontWeight.Bold }
+        assertEquals("Call back", s.text.substring(bold.start, bold.end))
+    }
 }

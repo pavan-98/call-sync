@@ -115,8 +115,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val file = File(context.cacheDir, "updates/CallSync-${info.version}.apk")
                 withContext(Dispatchers.IO) {
                     // A finished download is kept, so backing out of the installer and tapping Update
-                    // again doesn't fetch the APK a second time. Older versions' files are removed.
+                    // again doesn't fetch the APK a second time. Older versions' files are removed, and
+                    // so is a kept file that no longer matches the release (an APK uploaded again).
                     file.parentFile?.listFiles()?.filter { it != file }?.forEach { it.delete() }
+                    if (file.exists() && info.apkSize > 0 && file.length() != info.apkSize) file.delete()
                     if (!file.exists()) {
                         UpdateChecker.download(url, file) { p -> viewModelScope.launch { downloadProgress = p } }
                     }
