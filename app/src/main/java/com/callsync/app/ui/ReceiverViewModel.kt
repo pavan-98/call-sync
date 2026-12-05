@@ -98,28 +98,36 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // These wait for a download the background check may be running, so they run off the main thread.
+
     fun renameSource(id: String, label: String) {
         val source = source(id) ?: return
-        repo.update(id, label, source.colorIndex)
-        reloadSources()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.update(id, label, source.colorIndex) }
+            reloadSources()
+        }
     }
 
     fun recolorSource(id: String, colorIndex: Int) {
         val source = source(id) ?: return
-        repo.update(id, source.label, colorIndex)
-        reloadSources()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.update(id, source.label, colorIndex) }
+            reloadSources()
+        }
     }
 
     /** Stops following phone [id]; its downloaded calls are removed from this phone. */
     fun removeSource(id: String) {
-        repo.remove(id)
-        reloadSources()
-        calls = calls.filter { it.sourceId != id }
-        error = null
-        if (!connected) {
-            SyncScheduler.schedule(getApplication(), replace = true)
-            Alerts.clear(getApplication())
-            lastFetch = 0L
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.remove(id) }
+            reloadSources()
+            calls = calls.filter { it.sourceId != id }
+            error = null
+            if (!connected) {
+                SyncScheduler.schedule(getApplication(), replace = true)
+                Alerts.clear(getApplication())
+                lastFetch = 0L
+            }
         }
     }
 

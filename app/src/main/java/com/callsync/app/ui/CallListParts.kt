@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Shape
+import com.callsync.app.data.ThemeStyle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +79,14 @@ fun sourceColor(index: Int): Color {
     val colors = if (isDarkScheme()) SOURCE_COLORS_DARK else SOURCE_COLORS_LIGHT
     return colors[index.mod(colors.size)]
 }
+
+/** Round call badges and avatars in Material 3; rounded squares in Material 3 Expressive. */
+@Composable @ReadOnlyComposable
+fun badgeShape(): Shape = if (LocalThemeStyle.current == ThemeStyle.EXPRESSIVE) RoundedCornerShape(32) else CircleShape
+
+/** Fully round in Material 3 Expressive (chips, search field), the usual shape in Material 3. */
+@Composable @ReadOnlyComposable
+fun pillOr(standard: Shape): Shape = if (LocalThemeStyle.current == ThemeStyle.EXPRESSIVE) CircleShape else standard
 
 /** A phone's colour dot. */
 @Composable
@@ -271,7 +282,7 @@ fun TypeBadge(kind: Kind, onClick: (() -> Unit)? = null) {
     Box(
         Modifier
             .size(BADGE_SIZE)
-            .clip(CircleShape)
+            .clip(badgeShape())
             .background(color.copy(alpha = 0.14f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
@@ -287,7 +298,7 @@ private val BADGE_SIZE = 48.dp
 fun Avatar(title: String, size: Int = 64) {
     val initial = title.firstOrNull { it.isLetter() }?.uppercase() ?: "#"
     Box(
-        Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        Modifier.size(size.dp).background(MaterialTheme.colorScheme.primaryContainer, badgeShape()),
         contentAlignment = Alignment.Center,
     ) {
         Text(initial, color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = (size / 2.4).sp, fontWeight = FontWeight.Bold)

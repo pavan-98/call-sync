@@ -170,8 +170,15 @@ class ReceiverRepository(context: Context) {
      * Up to version 1.4 a receiver followed one sheet, kept in receiver/calls.csv. That sheet becomes
      * "Phone 1", with its downloaded calls, so nothing is downloaded again and no old call is announced.
      */
-    private fun migrate() = synchronized(LOCK) {
-        val legacy = settings.legacySheet ?: return@synchronized
+    private fun migrate() {
+        // Checked before taking the lock: the app creates a repository on the main thread, which must
+        // not wait for a background download.
+        if (settings.legacySheet == null) return
+        synchronized(LOCK) { migrateLocked() }
+    }
+
+    private fun migrateLocked() {
+        val legacy = settings.legacySheet ?: return
         if (settings.receiverSources.isEmpty()) {
             val source = Source(
                 id = Source.newId(),

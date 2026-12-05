@@ -31,6 +31,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.LocalTextStyle
+import com.callsync.app.data.ThemeStyle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -295,7 +299,12 @@ private fun CallLogScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Call Log", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Call Log",
+                            fontWeight = FontWeight.Bold,
+                            style = if (LocalThemeStyle.current == ThemeStyle.EXPRESSIVE) MaterialTheme.typography.headlineSmall
+                            else LocalTextStyle.current,
+                        )
                         Text(
                             listOfNotNull(
                                 vm.source(vm.selectedSource)?.label,
@@ -338,6 +347,7 @@ private fun CallLogScreen(
                     }
                 },
                 singleLine = true,
+                shape = pillOr(OutlinedTextFieldDefaults.shape),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
             if (multiPhone) PhoneChips(vm)
@@ -347,7 +357,7 @@ private fun CallLogScreen(
             ) {
                 DateChip(dateFilter, onChange = { dateFilter = it })
                 Filter.entries.forEach { f ->
-                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) })
+                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }, shape = pillOr(FilterChipDefaults.shape))
                 }
             }
 
@@ -412,6 +422,7 @@ private fun PhoneChips(vm: ReceiverViewModel) {
             selected = vm.selectedSource == null,
             onClick = { vm.selectSource(null) },
             label = { Text("All phones") },
+            shape = pillOr(FilterChipDefaults.shape),
         )
         vm.sources.forEach { source ->
             FilterChip(
@@ -419,6 +430,7 @@ private fun PhoneChips(vm: ReceiverViewModel) {
                 onClick = { vm.selectSource(source.id) },
                 label = { Text(source.label) },
                 leadingIcon = { SourceDot(source, size = 10) },
+                shape = pillOr(FilterChipDefaults.shape),
             )
         }
     }
@@ -475,6 +487,7 @@ private fun DateChip(value: DateFilter, onChange: (DateFilter) -> Unit) {
                     Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
             },
+            shape = pillOr(FilterChipDefaults.shape),
         )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DatePreset.entries.forEach { preset ->

@@ -93,9 +93,13 @@ private fun App(appVm: AppViewModel) {
                     onOpenAbout = { nav.navigate("about") },
                 )
             }
-            composable("connect") { ConnectScreen(vm = receiverVm, sourceId = null, onDone = back, onBack = back, onOpenSettings = null) }
+            // Connecting can finish after the user has gone back; then there is nothing to close.
+            val connected: () -> Unit = {
+                if (nav.currentBackStackEntry?.destination?.route?.startsWith("connect") == true) nav.popBackStack()
+            }
+            composable("connect") { ConnectScreen(vm = receiverVm, sourceId = null, onDone = connected, onBack = back, onOpenSettings = null) }
             composable("connect/{source}") { entry ->
-                ConnectScreen(vm = receiverVm, sourceId = entry.arguments?.getString("source"), onDone = back, onBack = back, onOpenSettings = null)
+                ConnectScreen(vm = receiverVm, sourceId = entry.arguments?.getString("source"), onDone = connected, onBack = back, onOpenSettings = null)
             }
             composable("phone/{source}") { entry ->
                 val id = entry.arguments?.getString("source").orEmpty()

@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.dp
 
 /*
  * Material 3 Expressive, built on the stable Material 3 library: rounder shapes, bolder titles and
- * springier screen transitions (see Motion). The library's own Expressive theme and components
+ * springier screen transitions (see Motion). Pill-shaped chips and search field and rounded-square
+ * call icons come from LocalThemeStyle (see pillOr and badgeShape). The library's own Expressive theme and components
  * (Expressive motion inside every component, shape-morphing loading indicator, connected button
  * groups) aren't in a stable Material 3 release this app can use yet; they can replace this file later.
  */

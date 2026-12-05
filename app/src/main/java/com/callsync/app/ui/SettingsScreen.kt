@@ -288,7 +288,7 @@ fun SettingsScreen(
             title = "Style",
             options = ThemeStyle.entries.map { it to it.label },
             selected = appVm.themeStyle,
-            note = "Material 3 Expressive has rounder shapes, bolder titles and springier motion.",
+            note = "Material 3 Expressive has pill-shaped search and filters, rounded-square call icons, rounder cards, bolder titles and springier screen transitions.",
             onDismiss = { dialog = null },
             onSelect = { appVm.changeThemeStyle(it); dialog = null },
         )

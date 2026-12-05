@@ -9,7 +9,7 @@ All notable changes to Call Sync. The section for a version becomes its release 
 - **Pick a phone in the call log:** tap *All phones* or one phone's name at the top of the call log to see only its calls. Search, date and type filters work with it.
 - **Choose where the call log opens:** **Settings → Open the call log on** sets *All phones* or one phone as the default.
 - Missed-call notifications and contact history cover every phone and say which phone a call came from.
-- **Style:** choose **Material 3** (the default) or **Material 3 Expressive** in Settings. Expressive has rounder shapes, bolder titles and springier screen transitions.
+- **Style:** choose **Material 3** (the default) or **Material 3 Expressive** in Settings. Expressive has pill-shaped search and filters, rounded-square call icons, rounder cards and dialogs, bolder titles and springier screen transitions.
 
 ### Changed
 - **Google Sheet link** and **Disconnect sheet** moved to **Settings → Phones**. Tap a phone to rename it, change its colour or sheet, or remove it.

@@ -30,8 +30,8 @@ You can use just the host (to keep a file) or host + receivers.
 | <img src="docs/screenshots/3-receiver-call-log.png" width="200" alt="Receiver call log"> | <img src="docs/screenshots/4-swipe-to-call.png" width="200" alt="Swipe right to call"> | <img src="docs/screenshots/5-message-options.png" width="200" alt="Message options with quick texts"> | <img src="docs/screenshots/6-contact-history.png" width="200" alt="Contact history"> |
 | **Host** | **Choose a role** | **Settings** | **About** |
 | <img src="docs/screenshots/2-host.png" width="200" alt="Host screen"> | <img src="docs/screenshots/1-role-picker.png" width="200" alt="Role picker"> | <img src="docs/screenshots/7-settings.png" width="200" alt="Settings"> | <img src="docs/screenshots/8-about.png" width="200" alt="About"> |
-| **Date filter** | **What's new** | | |
-| <img src="docs/screenshots/10-date-filter.png" width="200" alt="Date filter"> | <img src="docs/screenshots/9-whats-new.png" width="200" alt="What's new"> | | |
+| **Date filter** | **What's new** | **One phone's calls** | **Material 3 Expressive** |
+| <img src="docs/screenshots/10-date-filter.png" width="200" alt="Date filter"> | <img src="docs/screenshots/9-whats-new.png" width="200" alt="What's new"> | <img src="docs/screenshots/11-phone-filter.png" width="200" alt="Call log showing one phone's calls"> | <img src="docs/screenshots/12-expressive.png" width="200" alt="Call log in Material 3 Expressive style"> |
 
 <sub>Screenshots use made-up demo data.</sub>
 
@@ -211,7 +211,7 @@ Open **⚙️ Settings** from the top of the main screen.
 | --- | --- |
 | **Phone role** | Switch between Host and Receiver. |
 | **Theme** | System default, Light or Dark. |
-| **Style** | **Material 3** (default) or **Material 3 Expressive**: rounder shapes, bolder titles and springier screen transitions. |
+| **Style** | **Material 3** (default) or **Material 3 Expressive**: pill-shaped search and filters, rounded-square call icons, rounder cards and dialogs, bolder titles and springier screen transitions. |
 | **Phones** *(receiver)* | The host phones you follow, with their number of calls. Tap one to change its **name**, **colour** or **Google Sheet link**, or to **remove** it (its link and downloaded calls are removed from this phone; the sheet isn't changed). **Add phone** follows another phone, up to 3. |
 | **Open the call log on** *(receiver, 2+ phones)* | **All phones** (default) or one phone. You can still switch at the top of the call log. |
 | **Sync when the app opens** *(receiver)* | Download new calls every time you open the app. |
