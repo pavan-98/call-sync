@@ -10,6 +10,8 @@ import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import com.callsync.app.data.ThemeStyle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,7 +44,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun App(appVm: AppViewModel) {
-    AppTheme(appVm.theme) {
+    AppTheme(appVm.theme, appVm.themeStyle) {
+        SideEffect { Motion.springy = appVm.themeStyle == ThemeStyle.EXPRESSIVE }
         val nav = rememberNavController()
         val receiverVm: ReceiverViewModel = viewModel()
         val banner: @Composable () -> Unit = { UpdateBanner(appVm) }
@@ -84,12 +87,20 @@ private fun App(appVm: AppViewModel) {
                     receiverVm = receiverVm,
                     onBack = back,
                     onRoleChanged = { nav.popBackStack("home", inclusive = false) },
-                    onChangeSheetLink = { nav.navigate("connect") },
+                    onOpenPhone = { id -> nav.navigate("phone/$id") },
+                    onAddPhone = { nav.navigate("connect") },
                     onOpenQuickTexts = { nav.navigate("quickTexts") },
                     onOpenAbout = { nav.navigate("about") },
                 )
             }
-            composable("connect") { ConnectScreen(vm = receiverVm, onDone = back, onBack = back, onOpenSettings = null) }
+            composable("connect") { ConnectScreen(vm = receiverVm, sourceId = null, onDone = back, onBack = back, onOpenSettings = null) }
+            composable("connect/{source}") { entry ->
+                ConnectScreen(vm = receiverVm, sourceId = entry.arguments?.getString("source"), onDone = back, onBack = back, onOpenSettings = null)
+            }
+            composable("phone/{source}") { entry ->
+                val id = entry.arguments?.getString("source").orEmpty()
+                PhoneScreen(receiverVm, id, onBack = back, onChangeLink = { nav.navigate("connect/$id") })
+            }
             composable("quickTexts") { QuickTextsScreen(onBack = back) }
             composable("about") { AboutScreen(appVm, onBack = back, onOpenDocument = { nav.navigate("document/${it.name}") }) }
             composable("document/{name}") { entry ->

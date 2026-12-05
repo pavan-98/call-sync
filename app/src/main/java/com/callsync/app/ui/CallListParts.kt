@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.callsync.app.data.Source
 import com.callsync.app.remote.RemoteCall
 import com.callsync.app.remote.RemoteCall.Kind
 import java.time.LocalDate
@@ -65,6 +66,38 @@ val INCOMING_GREEN: Color
 @Composable @ReadOnlyComposable
 private fun isDarkScheme() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 val SWIPE_CALL_GREEN = Color(0xFF2E7D32)
+
+/** Colours that tell the followed phones apart (Source.colorIndex), lighter on dark backgrounds. */
+private val SOURCE_COLORS_LIGHT = listOf(Color(0xFF1E6FD9), Color(0xFFE8710A), Color(0xFF8E3FC4), Color(0xFF00897B))
+private val SOURCE_COLORS_DARK = listOf(Color(0xFF8AB4F8), Color(0xFFFCAD70), Color(0xFFD7AEFB), Color(0xFF6FD3C4))
+
+@Composable @ReadOnlyComposable
+fun sourceColor(index: Int): Color {
+    val colors = if (isDarkScheme()) SOURCE_COLORS_DARK else SOURCE_COLORS_LIGHT
+    return colors[index.mod(colors.size)]
+}
+
+/** A phone's colour dot. */
+@Composable
+fun SourceDot(source: Source, size: Int = 8) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(sourceColor(source.colorIndex)))
+}
+
+/** A phone's colour dot and name, shown on calls when the receiver follows more than one phone. */
+@Composable
+fun SourceTag(source: Source) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SourceDot(source, size = 7)
+        Spacer(Modifier.width(4.dp))
+        Text(
+            source.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = sourceColor(source.colorIndex),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 val SWIPE_MESSAGE_BLUE = Color(0xFF1565C0)
 
 /** Day heading with that day's totals. */
@@ -104,6 +137,8 @@ fun CallRow(
     onShowActions: () -> Unit,
     onSwipeMessage: () -> Unit,
     showDate: Boolean = false,
+    /** The phone the call came from; shown when the receiver follows more than one phone. */
+    source: Source? = null,
 ) {
     val context = LocalContext.current
     SwipeToAct(
@@ -145,6 +180,7 @@ fun CallRow(
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
+                if (source != null) SourceTag(source)
                 Text(
                     if (showDate) dayLabel(call.date, call.dateText) + ", " + timeLabel(context, call) else timeLabel(context, call),
                     style = MaterialTheme.typography.bodySmall,

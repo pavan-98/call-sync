@@ -11,6 +11,7 @@ import com.callsync.app.BuildConfig
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import com.callsync.app.data.ThemeMode
+import com.callsync.app.data.ThemeStyle
 import com.callsync.app.sync.SyncScheduler
 import com.callsync.app.update.ReleaseInfo
 import com.callsync.app.update.UpdateChecker
@@ -29,6 +30,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var role by mutableStateOf(settings.role); private set
     var theme by mutableStateOf(settings.theme); private set
+    var themeStyle by mutableStateOf(settings.themeStyle); private set
 
     /** A newer release than this app, if one was found. */
     var update by mutableStateOf<ReleaseInfo?>(null); private set
@@ -66,6 +68,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeTheme(mode: ThemeMode) {
         settings.theme = mode
         theme = mode
+    }
+
+    fun changeThemeStyle(style: ThemeStyle) {
+        settings.themeStyle = style
+        themeStyle = style
     }
 
     fun check(manual: Boolean) {

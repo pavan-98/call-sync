@@ -16,19 +16,23 @@ import java.io.IOException
 class ReceiverWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val settings = Settings(applicationContext)
-        val link = settings.receiverSheetLink
-        if (settings.role != Role.RECEIVER || link.isEmpty()) return@withContext Result.success()
-        try {
-            val refresh = ReceiverRepository(applicationContext).refresh(link)
-            val alert = Alerts.worthAlerting(refresh.added, settings.alertMode)
-            Alerts.notify(applicationContext, alert) { call ->
-                dayLabel(call.date, call.dateText) + ", " + timeLabel(applicationContext, call)
-            }
-            Result.success()
-        } catch (e: IOException) {
-            if (runAttemptCount < 2) Result.retry() else Result.success()
-        } catch (e: Exception) {
-            Result.success() // e.g. the sheet was unshared; the app shows the problem when opened
-        }
+        if (settings.role != Role.RECEIVER) return@withContext Result.success()
+        val repo = ReceiverRepository(applicationContext)
+        val sources = repo.sources
+        if (sources.isEmpty()) return@withContext Result.success()
+        val outcomes = repo.refreshAll()
+        val added = outcomes.flatMap { it.refresh?.added.orEmpty() }
+        val alert = Alerts.worthAlerting(added, settings.alertMode)
+        // Name the phone only when there is more than one to tell apart.
+        val labels = if (sources.size > 1) sources.associate { it.id to it.label } else emptyMap()
+        Alerts.notify(
+            applicationContext, alert,
+            timeText = { call -> dayLabel(call.date, call.dateText) + ", " + timeLabel(applicationContext, call) },
+            sourceLabel = { call -> labels[call.sourceId].orEmpty() },
+        )
+        // No connection for any phone: try again soon. Other problems (e.g. a sheet that was
+        // unshared) are shown when the app is opened.
+        val offline = outcomes.all { it.error is IOException }
+        if (offline && runAttemptCount < 2) Result.retry() else Result.success()
     }
 }

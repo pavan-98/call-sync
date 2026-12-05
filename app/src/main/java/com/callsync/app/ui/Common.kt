@@ -20,6 +20,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.callsync.app.data.ThemeMode
+import com.callsync.app.data.ThemeStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.vector.ImageVector
 
 @Composable
-fun AppTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+fun AppTheme(mode: ThemeMode = ThemeMode.SYSTEM, style: ThemeStyle = ThemeStyle.STANDARD, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -44,8 +47,16 @@ fun AppTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit
         dark -> darkColorScheme()
         else -> lightColorScheme()
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    CompositionLocalProvider(LocalThemeStyle provides style) {
+        when (style) {
+            ThemeStyle.STANDARD -> MaterialTheme(colorScheme = colors, content = content)
+            ThemeStyle.EXPRESSIVE -> ExpressiveTheme(colors, content)
+        }
+    }
 }
+
+/** The style the app is drawn in, for the few places that differ between the styles. */
+val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.STANDARD }
 
 @Composable
 fun Section(title: String, highlight: Boolean = false, content: @Composable () -> Unit) {
@@ -87,6 +98,7 @@ fun SettingRow(
     icon: ImageVector? = null,
     enabled: Boolean = true,
     trailing: @Composable (() -> Unit)? = null,
+    iconTint: androidx.compose.ui.graphics.Color? = null,
     onClick: (() -> Unit)? = null,
 ) {
     Row(
@@ -97,7 +109,7 @@ fun SettingRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {

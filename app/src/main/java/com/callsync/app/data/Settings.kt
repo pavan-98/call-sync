@@ -9,6 +9,9 @@ enum class Role { HOST, RECEIVER }
 
 enum class ThemeMode(val label: String) { SYSTEM("System default"), LIGHT("Light"), DARK("Dark") }
 
+/** The look of the app: standard Material 3, or Material 3 Expressive (rounder shapes, bolder titles, springier motion). */
+enum class ThemeStyle(val label: String) { STANDARD("Material 3"), EXPRESSIVE("Material 3 Expressive") }
+
 /** How a message is sent from the receiver's call log. */
 enum class Messenger(val label: String) { SMS("SMS"), WHATSAPP("WhatsApp") }
 
@@ -49,25 +52,42 @@ class Settings(context: Context) {
         get() = prefs.getString("role", null)?.let { runCatching { Role.valueOf(it) }.getOrNull() }
         set(v) = prefs.edit { putString("role", v?.name) }
 
-    /** Receiver: the Google Sheets share link pasted by the user. */
-    var receiverSheetLink: String
-        get() = prefs.getString("receiver_link", null).orEmpty()
-        set(v) = prefs.edit { putString("receiver_link", v.trim()) }
+    /** Receiver: the host phones it follows (at most [Source.MAX]), in the order they were added. */
+    var receiverSources: List<Source>
+        get() = Source.listFromJson(prefs.getString("receiver_sources", null))
+        set(v) = prefs.edit { putString("receiver_sources", Source.listToJson(v)) }
 
-    /** Receiver: when the sheet was last downloaded successfully. */
+    /** Receiver: the phone the call log opens on; empty = all phones together. */
+    var receiverDefaultSource: String
+        get() = prefs.getString("receiver_default_source", null).orEmpty()
+        set(v) = prefs.edit { putString("receiver_default_source", v) }
+
+    /** Receiver: when any phone's sheet was last downloaded successfully. */
     var receiverLastFetch: Long
         get() = prefs.getLong("receiver_last_fetch", 0L)
         set(v) = prefs.edit { putLong("receiver_last_fetch", v) }
 
-    /** Receiver: when the whole sheet was last downloaded (in between, only recent days are fetched). */
-    var receiverLastFullFetch: Long
-        get() = prefs.getLong("receiver_last_full_fetch", 0L)
-        set(v) = prefs.edit { putLong("receiver_last_full_fetch", v) }
+    /**
+     * Receiver, versions up to 1.4: the one sheet it followed. Only read to move it into
+     * [receiverSources] (see ReceiverRepository.migrate), then removed.
+     */
+    class LegacySheet(val link: String, val tabParam: String, val lastFetch: Long, val lastFullFetch: Long)
 
-    /** Receiver: the gviz tab parameter that worked for this sheet (e.g. "sheet=Call%20Records"). */
-    var receiverTabParam: String
-        get() = prefs.getString("receiver_tab_param", null).orEmpty()
-        set(v) = prefs.edit { putString("receiver_tab_param", v) }
+    val legacySheet: LegacySheet?
+        get() = prefs.getString("receiver_link", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { link ->
+            LegacySheet(
+                link = link,
+                tabParam = prefs.getString("receiver_tab_param", null).orEmpty(),
+                lastFetch = prefs.getLong("receiver_last_fetch", 0L),
+                lastFullFetch = prefs.getLong("receiver_last_full_fetch", 0L),
+            )
+        }
+
+    fun clearLegacySheet() = prefs.edit {
+        remove("receiver_link")
+        remove("receiver_tab_param")
+        remove("receiver_last_full_fetch")
+    }
 
     /** Receiver: notify about new calls found by the background check. */
     var alertMode: AlertMode
@@ -93,6 +113,10 @@ class Settings(context: Context) {
     var theme: ThemeMode
         get() = enumPref("theme", ThemeMode.SYSTEM)
         set(v) = prefs.edit { putString("theme", v.name) }
+
+    var themeStyle: ThemeStyle
+        get() = enumPref("theme_style", ThemeStyle.STANDARD)
+        set(v) = prefs.edit { putString("theme_style", v.name) }
 
     /** Receiver: download new calls when the app is opened. */
     var receiverSyncOnOpen: Boolean

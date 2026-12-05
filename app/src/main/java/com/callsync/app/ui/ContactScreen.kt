@@ -51,6 +51,7 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
     val calls = remember(vm.calls, contactKey) { vm.callsWith(contactKey) }
     var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
     val latest = calls.firstOrNull()
+    val multiPhone = vm.sources.size > 1
 
     Scaffold(
         topBar = {
@@ -97,6 +98,7 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
                         Spacer(Modifier.height(16.dp))
                     }
                     Stats(calls)
+                    if (multiPhone) PhoneBreakdown(vm, calls)
                 }
             }
             itemsIndexed(calls, key = { i, _ -> i }) { _, call ->
@@ -107,6 +109,7 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
                     onShowActions = { sheetCall = call },
                     onSwipeMessage = { sheetCall = call },
                     showDate = true,
+                    source = if (multiPhone) vm.source(call.sourceId) else null,
                 )
             }
         }
@@ -120,6 +123,27 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
             onOpenHistory = null,
             onEditQuickTexts = onEditQuickTexts,
         )
+    }
+}
+
+/** Calls with this person on each phone, e.g. "Shop: 5 calls · Home: 2 calls". Only when more than one phone has them. */
+@Composable
+private fun PhoneBreakdown(vm: ReceiverViewModel, calls: List<RemoteCall>) {
+    val counts = vm.sources.mapNotNull { source -> calls.count { it.sourceId == source.id }.takeIf { it > 0 }?.let { source to it } }
+    if (counts.size < 2) return
+    Spacer(Modifier.height(4.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        counts.forEach { (source, count) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SourceDot(source)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    "${source.label}: $count call${if (count == 1) "" else "s"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

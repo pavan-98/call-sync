@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -97,30 +98,52 @@ fun ReceiverScreen(
         vm.syncIfStale()
         onPauseOrDispose { }
     }
-    if (vm.link.isEmpty()) {
-        ConnectScreen(vm = vm, onDone = {}, onBack = null, onOpenSettings = onOpenSettings, banner = banner)
+    if (!vm.connected) {
+        ConnectScreen(vm = vm, sourceId = null, onDone = {}, onBack = null, onOpenSettings = onOpenSettings, banner = banner)
     } else {
         CallLogScreen(vm, banner, onOpenSettings, onOpenContact, onEditQuickTexts)
     }
 }
 
-/** Paste the Google Sheets share link. Used on first start and from Settings → Google Sheet link. */
+/**
+ * Paste a phone's Google Sheets share link: on first start, from Settings → Add phone, or (with
+ * [sourceId]) to change the sheet of a phone already followed.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectScreen(
     vm: ReceiverViewModel,
+    sourceId: String?,
     onDone: () -> Unit,
     onBack: (() -> Unit)?,
     onOpenSettings: (() -> Unit)?,
     banner: @Composable () -> Unit = {},
 ) {
-    var text by rememberSaveable { mutableStateOf(vm.link) }
+    val editing = remember(sourceId) { vm.source(sourceId) }
+    val firstPhone = remember { !vm.connected }
+    var text by rememberSaveable { mutableStateOf(editing?.link.orEmpty()) }
+    val defaultName = remember { com.callsync.app.data.Source.defaultLabel(vm.sources) }
+    var name by rememberSaveable { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    // Errors from another screen (e.g. a failed sync) don't belong here, and this screen's don't belong elsewhere.
+    DisposableEffect(Unit) {
+        vm.error = null
+        onDispose { vm.error = null }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (onBack == null) "Call Sync" else "Google Sheet link", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        when {
+                            onBack == null -> "Call Sync"
+                            editing != null -> editing.label
+                            else -> "Add a phone"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
                 navigationIcon = {
                     if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
@@ -139,8 +162,21 @@ fun ConnectScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             banner()
-            Section("Connect a Google Sheet") {
-                Text("On the host's Google Sheet:", style = MaterialTheme.typography.bodyMedium)
+            Section(
+                when {
+                    editing != null -> "Change the Google Sheet"
+                    firstPhone -> "Connect a Google Sheet"
+                    else -> "Connect another phone's sheet"
+                },
+            ) {
+                if (!firstPhone && editing == null) {
+                    Text(
+                        "Each host phone uploads to its own Google Sheet. You can follow up to " +
+                            "${com.callsync.app.data.Source.MAX} phones and see their calls together.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Text(if (firstPhone) "On the host's Google Sheet:" else "On that host phone's Google Sheet:", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "1. Tap Share.\n" +
                         "2. Under General access choose \"Anyone with the link\" (Viewer).\n" +
@@ -155,9 +191,26 @@ fun ConnectScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (editing == null) {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("Name this phone (optional)") },
+                        placeholder = { Text(defaultName) },
+                        supportingText = { Text("Shown on its calls, e.g. Shop or Home") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 vm.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Button(onClick = { vm.sync(text, onSuccess = onDone) }, enabled = text.isNotBlank() && !vm.loading) {
+                    Button(
+                        onClick = {
+                            if (editing != null) vm.changeLink(editing.id, text, onSuccess = onDone)
+                            else vm.addSource(text, name, onSuccess = onDone)
+                        },
+                        enabled = text.isNotBlank() && !vm.loading,
+                    ) {
                         if (vm.loading) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
@@ -210,11 +263,17 @@ private fun CallLogScreen(
         }
     }
 
-    val shown = remember(vm.calls, query, filter, dateFilter) {
+    // With more than one phone: the phone shown (null = all), its calls, and each call's phone tag.
+    val multiPhone = vm.sources.size > 1
+    val scoped = remember(vm.calls, vm.selectedSource) {
+        vm.selectedSource?.let { id -> vm.calls.filter { it.sourceId == id } } ?: vm.calls
+    }
+    val sourcesById = remember(vm.sources) { vm.sources.associateBy { it.id } }
+    val shown = remember(scoped, query, filter, dateFilter) {
         val today = LocalDate.now()
         val q = query.trim().lowercase(Locale.getDefault())
         val digits = q.filter { it.isDigit() }
-        vm.calls.filter { c ->
+        scoped.filter { c ->
             filter.matches(c.kind) && dateFilter.matches(c.date, today) && (
                 q.isEmpty() ||
                     c.name.lowercase(Locale.getDefault()).contains(q) ||
@@ -238,7 +297,10 @@ private fun CallLogScreen(
                     Column {
                         Text("Call Log", fontWeight = FontWeight.Bold)
                         Text(
-                            updatedLabel(vm.calls.size, vm.lastFetch),
+                            listOfNotNull(
+                                vm.source(vm.selectedSource)?.label,
+                                updatedLabel(scoped.size, vm.lastFetch),
+                            ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -278,6 +340,7 @@ private fun CallLogScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            if (multiPhone) PhoneChips(vm)
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -297,7 +360,7 @@ private fun CallLogScreen(
                         item {
                             Text(
                                 when {
-                                    vm.calls.isEmpty() -> "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
+                                    scoped.isEmpty() -> "No calls in the sheet yet. Tap Sync after the host phone has uploaded."
                                     dateFilter.active -> "No calls match on these dates."
                                     else -> "No calls match."
                                 },
@@ -317,6 +380,7 @@ private fun CallLogScreen(
                                     onOpenContact = { onOpenContact(call.contactKey) },
                                     onShowActions = { sheetCall = call },
                                     onSwipeMessage = { swipeMessage(call) },
+                                    source = if (multiPhone) sourcesById[call.sourceId] else null,
                                 )
                             }
                         }
@@ -334,6 +398,29 @@ private fun CallLogScreen(
             onOpenHistory = { onOpenContact(call.contactKey) },
             onEditQuickTexts = onEditQuickTexts,
         )
+    }
+}
+
+/** Which phone the call log shows: all of them, or one. */
+@Composable
+private fun PhoneChips(vm: ReceiverViewModel) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            selected = vm.selectedSource == null,
+            onClick = { vm.selectSource(null) },
+            label = { Text("All phones") },
+        )
+        vm.sources.forEach { source ->
+            FilterChip(
+                selected = vm.selectedSource == source.id,
+                onClick = { vm.selectSource(source.id) },
+                label = { Text(source.label) },
+                leadingIcon = { SourceDot(source, size = 10) },
+            )
+        }
     }
 }
 

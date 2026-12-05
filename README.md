@@ -10,6 +10,7 @@ Call Sync is an Android app that keeps a record of your phone calls and shares i
 
 - A **host** phone reads its call log through the day (every 15 minutes to once a day, and right after each call). It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**.
 - A **receiver** phone opens that Google Sheet and shows the calls as a **call log**, and **notifies you about new missed calls**. Tap a call to dial, swipe right to call, swipe left to message.
+- A receiver can follow **up to 3 host phones** (each with its own sheet) and shows their calls together, or one phone at a time.
 
 ```
  Host phone                         Google Sheet                     Receiver phone(s)
@@ -158,6 +159,18 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 
 > Use the **share link** (`docs.google.com/spreadsheets/…`) here, not the script's `/exec` URL. The `/exec` URL is only for the host.
 
+### 4.1 Follow more phones (up to 3)
+
+Each host phone uploads to **its own** Google Sheet (set up [step 3](#3-connect-the-host-to-google-sheets) on each host). A receiver can follow up to three of them:
+
+1. Share each host's sheet as above and send the links to the receiver phone.
+2. On the receiver open **⚙️ Settings → Phones → Add phone**.
+3. Paste the link, optionally give the phone a name (e.g. *Shop* or *Home*; otherwise *Phone 2*, *Phone 3*), and tap **Connect**.
+
+The first sheet you connected is *Phone 1*; rename it in **Settings → Phones → Phone 1 → Name**. Adding the same sheet twice isn't possible.
+
+> Several host phones uploading into **one** shared sheet isn't supported yet. The Google Sheets script will be changed to allow it later.
+
 ---
 
 ## 5. Using the receiver
@@ -169,13 +182,14 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 - **Message options:** swipe left or long-press a call to get:
   - **Call**, **SMS**, **WhatsApp**, **Add to contacts**, **Copy** and **Share** the number, and **History**.
   - **Quick texts:** ready-made messages such as *"Sorry, I missed your call. I'll call you back soon."* Pick *Send with SMS* or *Send with WhatsApp*, tap a message, and it opens ready to send. Edit the list in **Settings → Quick texts**.
-- **Contact history:** tap the round icon on the left of a call to see every call with that person (however the number was written), with totals for calls, incoming, outgoing, missed and talk time.
+- **Contact history:** tap the round icon on the left of a call to see every call with that person (however the number was written), with totals for calls, incoming, outgoing, missed and talk time. With several phones it includes the calls on every phone and shows how many were on each.
 - **Search:** type part of a name or number.
 - **Filter by type:** *All*, *Missed*, *Incoming*, *Outgoing*.
 - **Filter by date:** tap **📅 Date** for *Today*, *Yesterday*, *Last 7 days*, *Last 30 days* or *This month*, or **Pick dates…** to choose one day or a range in a calendar. Tap **✕** on the chip to show every date again. Date, type and search work together.
+- **More than one phone:** each call shows the name of the phone it came from, in that phone's colour. Tap **All phones** or a phone's name at the top of the list to see only that phone's calls; the search, date and type filters work with it. Choose which one the call log opens on in **Settings → Open the call log on**.
 - **Get new calls:** tap **Sync** at the top, or pull the list down. The app also syncs by itself when you open it (you can turn this off in Settings).
 - **Offline:** the last downloaded list is kept, so it opens without internet.
-- **Change the sheet:** ⚙️ **Settings → Google Sheet link**.
+- **Change a phone's sheet, name or colour, or remove it:** ⚙️ **Settings → Phones →** tap the phone.
 
 > **WhatsApp** needs numbers in international format. Numbers without a `+` code get your country code, which Call Sync takes from the SIM (e.g. `+91`). Change it in **Settings → Country code for WhatsApp**.
 
@@ -183,7 +197,7 @@ New calls appear on receivers after the host has uploaded them: shortly after ea
 
 ### Notifications
 
-The receiver checks the sheet in the background (every 15 minutes by default) and shows a notification for new **missed calls**, e.g. *"Missed call · Priya Nair"* with a **Call back** button, or *"3 missed calls"* with the list. Tapping it opens that person's calls (or the call log). Opening the call log clears it.
+The receiver checks the sheet in the background (every 15 minutes by default) and shows a notification for new **missed calls**, e.g. *"Missed call · Priya Nair"* with a **Call back** button, or *"3 missed calls"* with the list. Tapping it opens that person's calls (or the call log). Opening the call log clears it. When you follow more than one phone, the notification also says which phone the call was on, e.g. *"Today, 15:05 · Shop"*.
 
 Choose **Missed calls**, **All new calls** or **Off**, and how often to check, in **⚙️ Settings → New-call notifications**. Each check downloads only the last few days of the sheet, so it uses very little data (about 8 KB instead of the whole sheet; the whole sheet is downloaded once a day to pick up any edits).
 
@@ -197,7 +211,9 @@ Open **⚙️ Settings** from the top of the main screen.
 | --- | --- |
 | **Phone role** | Switch between Host and Receiver. |
 | **Theme** | System default, Light or Dark. |
-| **Google Sheet link** *(receiver)* | Connect a different sheet. |
+| **Style** | **Material 3** (default) or **Material 3 Expressive**: rounder shapes, bolder titles and springier screen transitions. |
+| **Phones** *(receiver)* | The host phones you follow, with their number of calls. Tap one to change its **name**, **colour** or **Google Sheet link**, or to **remove** it (its link and downloaded calls are removed from this phone; the sheet isn't changed). **Add phone** follows another phone, up to 3. |
+| **Open the call log on** *(receiver, 2+ phones)* | **All phones** (default) or one phone. You can still switch at the top of the call log. |
 | **Sync when the app opens** *(receiver)* | Download new calls every time you open the app. |
 | **New-call notifications** *(receiver)* | Missed calls, All new calls or Off. If Android blocks notifications, an **Allow notifications** row appears. |
 | **Check for new calls** *(receiver)* | Every 15 minutes, 30 minutes or hour, in the background. |
@@ -205,7 +221,6 @@ Open **⚙️ Settings** from the top of the main screen.
 | **Swipe actions / Swipe left** *(receiver)* | Turn swipes on or off; swipe-left shows message options, opens SMS, or opens WhatsApp. |
 | **Country code for WhatsApp** *(receiver)* | Added to numbers without a `+` code. |
 | **Quick texts** *(receiver)* | Add, edit, delete or reset the ready-made messages. |
-| **Disconnect sheet** *(receiver)* | Remove the link and downloaded calls from this phone. |
 | **Check for updates automatically** | Look for a new version when the app opens. |
 | **Check for updates now** | Look right away. |
 
@@ -256,6 +271,9 @@ Development builds ("Call Sync (dev)") don't update themselves.
 | Receiver: *"Google didn't share this sheet…"* | In the sheet: **Share → General access → Anyone with the link (Viewer)**. |
 | Receiver: *"Sheet not found. Check the link."* | The link is wrong or the sheet was deleted. Copy the link again. |
 | Receiver: *"That isn't a Google Sheets link"* | Paste the `docs.google.com/spreadsheets/…` link, not the `/exec` URL. |
+| Receiver: *"This sheet is already added as …"* | That sheet is already one of your phones. Each host phone needs its own sheet. |
+| Receiver: *"You can follow up to 3 phones"* | Remove a phone in **Settings → Phones** first. |
+| Receiver: one phone's calls are missing, with *"Shop: …"* above the list | Only that phone's sheet couldn't be downloaded (the message says why); the other phones are up to date. |
 | Receiver: *"doesn't look like a Call Sync sheet"* | The sheet has no **Call Records** tab with a *Number* column yet. Let the host sync first. |
 | Receiver: new calls don't show | The host hasn't uploaded since those calls. Check **Automatic updates** on the host (and its battery setting), or tap **Sync now** on the host, then **Sync** on the receiver. |
 | Receiver: no missed-call notifications | Check **⚙️ Settings → New-call notifications** isn't *Off* and that notifications are allowed. Set battery usage for Call Sync to **Unrestricted** on the receiver too. Only calls from today and yesterday are announced. |

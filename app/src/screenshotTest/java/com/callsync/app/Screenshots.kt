@@ -18,6 +18,8 @@ import com.callsync.app.data.CallRecord
 import com.callsync.app.data.CallTypes
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
+import com.callsync.app.data.Source
+import com.callsync.app.data.ThemeStyle
 import com.callsync.app.export.ExportFormat
 import com.callsync.app.ui.AboutScreen
 import com.callsync.app.ui.AppTheme
@@ -88,6 +90,24 @@ class Screenshots {
         Demo(4, "10:30:00", "Incoming", "9876500033", "Ravi Kumar", 210),
     )
 
+    /** Calls on a second host phone ("Home"), so the call log shows calls from two phones. */
+    private val homeDemo = listOf(
+        Demo(0, "14:10:00", "Incoming", "9876500022", "Priya Nair", 320),
+        Demo(0, "12:35:20", "Missed", "9876500099", "Sneha Patel", 0),
+        Demo(1, "20:05:00", "Outgoing", "9876500100", "Mom", 1260),
+        Demo(2, "08:45:00", "Incoming", "9876500111", "Plumber – Suresh", 140),
+    )
+
+    private fun sheetCsv(calls: List<Demo>): String {
+        val today = LocalDate.now()
+        return buildString {
+            appendLine("\"Date\",\"Time\",\"Day\",\"Type\",\"Number\",\"Name\",\"Duration\",\"Duration (sec)\",\"ID\"")
+            calls.forEachIndexed { i, d ->
+                appendLine("\"${today.minusDays(d.daysAgo)}\",\"${d.time}\",\"\",\"${d.type}\",\"${d.number}\",\"${d.name}\",\"\",\"${d.sec}\",\"$i\"")
+            }
+        }
+    }
+
     @Before
     fun setUp() {
         File(dir).mkdirs()
@@ -95,15 +115,10 @@ class Screenshots {
         // Robolectric gives every test a fresh app and files; drop the database kept from the last test.
         CallDatabase::class.java.getDeclaredField("instance").apply { isAccessible = true }.set(null, null)
         val today = LocalDate.now()
-        // Receiver: the downloaded sheet.
-        val csv = buildString {
-            appendLine("\"Date\",\"Time\",\"Day\",\"Type\",\"Number\",\"Name\",\"Duration\",\"Duration (sec)\",\"ID\"")
-            demo.forEachIndexed { i, d ->
-                appendLine("\"${today.minusDays(d.daysAgo)}\",\"${d.time}\",\"\",\"${d.type}\",\"${d.number}\",\"${d.name}\",\"\",\"${d.sec}\",\"$i\"")
-            }
-        }
+        // Receiver: the downloaded sheets of two host phones.
         File(app.filesDir, "receiver").mkdirs()
-        File(app.filesDir, "receiver/calls.csv").writeText(csv)
+        File(app.filesDir, "receiver/shop.csv").writeText(sheetCsv(demo))
+        File(app.filesDir, "receiver/home.csv").writeText(sheetCsv(homeDemo))
         // Host: its local database.
         val types = mapOf("Outgoing" to CallTypes.OUTGOING, "Incoming" to CallTypes.INCOMING, "Missed" to CallTypes.MISSED, "Rejected" to CallTypes.REJECTED)
         CallDatabase.get(app).insertAll(demo.map { d ->
@@ -111,12 +126,15 @@ class Screenshots {
             CallRecord(at, d.number, d.name, types.getValue(d.type), d.sec)
         })
         Settings(app).apply {
-            receiverSheetLink = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ABCD/edit"
-            receiverLastFetch = System.currentTimeMillis() - 5 * 60_000
+            val fetched = System.currentTimeMillis() - 5 * 60_000
+            receiverSources = listOf(
+                Source("shop", "Shop", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ABCD/edit", 0, "sheet=Call%20Records", fetched, fetched),
+                Source("home", "Home", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-WXYZ/edit", 1, "sheet=Call%20Records", fetched, fetched),
+            )
+            receiverLastFetch = fetched
             receiverSyncOnOpen = false
             countryCode = "+91"
             askedNotificationPermission = true
-            receiverLastFullFetch = System.currentTimeMillis()
             format = ExportFormat.XLSX
             sheetsUrl = "https://script.google.com/macros/s/AKfycbDemo0123456789/exec"
             lastSyncAt = System.currentTimeMillis() - 30 * 60_000
@@ -213,7 +231,7 @@ class Screenshots {
         val vm = receiverVm()
         rule.setContent {
             AppTheme {
-                SettingsScreen(appVm, vm, onBack = {}, onRoleChanged = {}, onChangeSheetLink = {}, onOpenQuickTexts = {}, onOpenAbout = {})
+                SettingsScreen(appVm, vm, onBack = {}, onRoleChanged = {}, onOpenPhone = {}, onAddPhone = {}, onOpenQuickTexts = {}, onOpenAbout = {})
             }
         }
         rule.waitForIdle()
@@ -254,5 +272,24 @@ class Screenshots {
         rule.onNodeWithText("Date").performClick()
         awaitText("Last 7 days")
         rule.onRoot().captureRoboImage(path("10-date-filter"))
+    }
+
+    @Test fun s11_phoneFilter() {
+        val vm = receiverVm()
+        vm.selectSource("shop")
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("11-phone-filter"))
+    }
+
+    @Test fun s12_expressive() {
+        val vm = receiverVm()
+        rule.setContent {
+            AppTheme(style = ThemeStyle.EXPRESSIVE) {
+                ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {})
+            }
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("12-expressive"))
     }
 }

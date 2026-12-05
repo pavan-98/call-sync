@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
@@ -52,7 +51,10 @@ import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import com.callsync.app.data.SwipeLeftAction
 import com.callsync.app.data.ThemeMode
-import java.util.Locale
+import com.callsync.app.data.ThemeStyle
+import com.callsync.app.data.Source
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Home
 import android.os.Build
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Warning
@@ -69,7 +71,8 @@ fun SettingsScreen(
     receiverVm: ReceiverViewModel,
     onBack: () -> Unit,
     onRoleChanged: () -> Unit,
-    onChangeSheetLink: () -> Unit,
+    onOpenPhone: (String) -> Unit,
+    onAddPhone: () -> Unit,
     onOpenQuickTexts: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
@@ -120,17 +123,48 @@ fun SettingsScreen(
                 onClick = { dialog = "role" },
             )
             SettingRow("Theme", appVm.theme.label, AppIcons.Palette, onClick = { dialog = "theme" })
+            SettingRow("Style", appVm.themeStyle.label, AppIcons.Palette, onClick = { dialog = "style" })
 
             if (appVm.role == Role.RECEIVER) {
                 HorizontalDivider(Modifier.padding(top = 8.dp))
+                GroupTitle("Phones")
+                if (!receiverVm.connected) {
+                    SettingRow(
+                        title = "Not connected",
+                        summary = "Paste a host phone's Google Sheet link to see its calls",
+                        icon = Icons.AutoMirrored.Filled.List,
+                        onClick = onAddPhone,
+                    )
+                }
+                receiverVm.sources.forEach { source ->
+                    val count = receiverVm.calls.count { it.sourceId == source.id }
+                    SettingRow(
+                        title = source.label,
+                        summary = updatedLabel(count, source.lastFetch),
+                        icon = Icons.Default.Phone,
+                        iconTint = sourceColor(source.colorIndex),
+                        onClick = { onOpenPhone(source.id) },
+                    )
+                }
+                if (receiverVm.connected && receiverVm.canAddSource) {
+                    SettingRow(
+                        title = "Add phone",
+                        summary = "Follow up to ${Source.MAX} host phones and see their calls together",
+                        icon = Icons.Default.Add,
+                        onClick = onAddPhone,
+                    )
+                }
+                if (receiverVm.sources.size > 1) {
+                    SettingRow(
+                        title = "Open the call log on",
+                        summary = receiverVm.source(receiverVm.defaultSource)?.label ?: "All phones",
+                        icon = Icons.Default.Home,
+                        onClick = { dialog = "defaultPhone" },
+                    )
+                }
+
+                HorizontalDivider(Modifier.padding(top = 8.dp))
                 GroupTitle("Call log")
-                SettingRow(
-                    title = "Google Sheet link",
-                    summary = if (receiverVm.link.isEmpty()) "Not connected"
-                    else String.format(Locale.getDefault(), "Connected · %,d calls", receiverVm.calls.size),
-                    icon = Icons.AutoMirrored.Filled.List,
-                    onClick = onChangeSheetLink,
-                )
                 SwitchRow(
                     title = "Sync when the app opens",
                     summary = "Download new calls every time you open Call Sync",
@@ -203,14 +237,6 @@ fun SettingsScreen(
                     icon = AppIcons.Message,
                     onClick = onOpenQuickTexts,
                 )
-                if (receiverVm.link.isNotEmpty()) {
-                    SettingRow(
-                        title = "Disconnect sheet",
-                        summary = "Remove the link and the downloaded calls from this phone",
-                        icon = Icons.Default.Delete,
-                        onClick = { dialog = "disconnect" },
-                    )
-                }
             }
 
             HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -257,6 +283,22 @@ fun SettingsScreen(
             selected = appVm.theme,
             onDismiss = { dialog = null },
             onSelect = { appVm.changeTheme(it); dialog = null },
+        )
+        "style" -> ChoiceDialog(
+            title = "Style",
+            options = ThemeStyle.entries.map { it to it.label },
+            selected = appVm.themeStyle,
+            note = "Material 3 Expressive has rounder shapes, bolder titles and springier motion.",
+            onDismiss = { dialog = null },
+            onSelect = { appVm.changeThemeStyle(it); dialog = null },
+        )
+        "defaultPhone" -> ChoiceDialog(
+            title = "Open the call log on",
+            options = listOf<Pair<String?, String>>(null to "All phones") + receiverVm.sources.map { it.id to it.label },
+            selected = receiverVm.defaultSource,
+            note = "You can still switch phones at the top of the call log.",
+            onDismiss = { dialog = null },
+            onSelect = { receiverVm.changeDefaultSource(it); dialog = null },
         )
         "swipe" -> ChoiceDialog(
             title = "Swipe left",
@@ -315,13 +357,6 @@ fun SettingsScreen(
             text = { Text("To start calls straight away, Call Sync needs permission to make phone calls. You can allow it in the app's settings. Until then, calls open the phone app.") },
             confirmButton = { TextButton(onClick = { dialog = null; Actions.openAppSettings(context) }) { Text("Open settings") } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Not now") } },
-        )
-        "disconnect" -> AlertDialog(
-            onDismissRequest = { dialog = null },
-            title = { Text("Disconnect sheet?") },
-            text = { Text("The link and the downloaded calls are removed from this phone. The Google Sheet itself isn't changed.") },
-            confirmButton = { TextButton(onClick = { receiverVm.disconnect(); dialog = null; onBack() }) { Text("Disconnect") } },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
         )
     }
 }

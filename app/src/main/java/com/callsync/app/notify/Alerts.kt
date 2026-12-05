@@ -28,20 +28,44 @@ object Alerts {
     private const val NOTIFICATION_ID = 1001
     private const val MAX_KEPT = 50
 
-    /** One call in the notification. Kept in [Settings.pendingAlerts] until the app is opened. */
-    data class Entry(val title: String, val number: String, val kind: String, val time: String, val contactKey: String) {
+    /**
+     * One call in the notification. Kept in [Settings.pendingAlerts] until the app is opened.
+     * [source] is the phone's name when the receiver follows more than one phone, else empty.
+     */
+    data class Entry(
+        val title: String,
+        val number: String,
+        val kind: String,
+        val time: String,
+        val contactKey: String,
+        val source: String = "",
+        val sourceId: String = "",
+    ) {
         fun toJson(): String = JSONObject()
             .put("title", title).put("number", number).put("kind", kind).put("time", time).put("key", contactKey)
+            .put("source", source).put("sourceId", sourceId)
             .toString()
 
+        /** "Today, 10:42 · +91 98765 43210 · Shop": when, the number if the title is a name, and the phone. */
+        val detail: String
+            get() = listOf(time, number.takeIf { it != title }, source.ifEmpty { null }).filterNotNull().joinToString(" · ")
+
+        /** One line of the list in a notification about several calls. */
+        val line: String
+            get() = listOf(title, time, source.ifEmpty { null }).filterNotNull().joinToString(" · ")
+
         companion object {
+            // Entries saved by 1.4 have no source: they read as from the only phone.
             fun fromJson(json: String): Entry? = runCatching {
                 val o = JSONObject(json)
-                Entry(o.getString("title"), o.getString("number"), o.getString("kind"), o.getString("time"), o.getString("key"))
+                Entry(
+                    o.getString("title"), o.getString("number"), o.getString("kind"), o.getString("time"), o.getString("key"),
+                    o.optString("source", ""), o.optString("sourceId", ""),
+                )
             }.getOrNull()
 
-            fun of(call: RemoteCall, timeText: String) =
-                Entry(call.title, call.number, call.kind.name, timeText, call.contactKey)
+            fun of(call: RemoteCall, timeText: String, source: String = "") =
+                Entry(call.title, call.number, call.kind.name, timeText, call.contactKey, source, call.sourceId)
         }
     }
 
@@ -75,11 +99,14 @@ object Alerts {
             (Build.VERSION.SDK_INT < 33 ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
 
-    /** Adds [calls] to the calls not seen yet and shows them in one notification. */
-    fun notify(context: Context, calls: List<RemoteCall>, timeText: (RemoteCall) -> String) {
+    /**
+     * Adds [calls] to the calls not seen yet and shows them in one notification. [sourceLabel] names
+     * the phone a call came from (empty when the receiver follows only one phone).
+     */
+    fun notify(context: Context, calls: List<RemoteCall>, timeText: (RemoteCall) -> String, sourceLabel: (RemoteCall) -> String = { "" }) {
         if (calls.isEmpty()) return
         val settings = Settings(context)
-        val entries = (calls.map { Entry.of(it, timeText(it)) } + settings.pendingAlerts.mapNotNull(Entry::fromJson))
+        val entries = (calls.map { Entry.of(it, timeText(it), sourceLabel(it)) } + settings.pendingAlerts.mapNotNull(Entry::fromJson))
             .take(MAX_KEPT)
         settings.pendingAlerts = entries.map { it.toJson() }
         if (!canNotify(context)) return
@@ -95,7 +122,7 @@ object Alerts {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setNumber(entries.size)
         if (entries.size == 1) {
-            builder.setContentText(listOf(first.time, first.number.takeIf { it != first.title }).filterNotNull().joinToString(" · "))
+            builder.setContentText(first.detail)
                 .setContentIntent(openApp(context, first.contactKey))
             if (first.number.count { it.isDigit() } >= 3) {
                 builder.addAction(0, "Call back", PendingIntent.getActivity(
@@ -109,7 +136,7 @@ object Alerts {
             }
         } else {
             val style = NotificationCompat.InboxStyle()
-            entries.take(6).forEach { style.addLine("${it.title} · ${it.time}") }
+            entries.take(6).forEach { style.addLine(it.line) }
             if (entries.size > 6) style.setSummaryText("+${entries.size - 6} more")
             builder.setContentText(entries.take(3).joinToString(", ") { it.title })
                 .setStyle(style)

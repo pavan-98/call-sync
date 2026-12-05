@@ -20,7 +20,12 @@ data class RemoteCall(
     val time: LocalTime?,
     /** The sheet's ID column, or date, time and number when there is none. */
     val id: String = "$dateText|$timeText|$number",
+    /** The phone (Source.id) whose sheet this call came from; empty outside the receiver. */
+    val sourceId: String = "",
 ) {
+    /** Unique across phones: two sheets can use the same IDs. */
+    val uid: String get() = "$sourceId|$id"
+
     val kind: Kind = Kind.of(type)
 
     /** Numbers the dialer can use: at least 3 digits and nothing like "Private / unknown". */
@@ -59,8 +64,11 @@ object SheetTable {
     private val TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive()
         .appendPattern("H:mm[:ss]").toFormatter(Locale.US)
 
-    /** Newest calls first. */
-    fun toCalls(rows: List<List<String>>): List<RemoteCall> {
+    /** Newest first: by date, then time. */
+    val NEWEST_FIRST: Comparator<RemoteCall> = compareByDescending<RemoteCall> { it.date }.thenByDescending { it.time }
+
+    /** Newest calls first, each tagged with the phone ([sourceId]) whose sheet it came from. */
+    fun toCalls(rows: List<List<String>>, sourceId: String = ""): List<RemoteCall> {
         if (rows.isEmpty()) throw MissingColumnsException()
         val header = rows.first().map { it.trim().lowercase(Locale.ROOT) }
         fun col(vararg names: String): Int = names.firstNotNullOfOrNull { n -> header.indexOf(n).takeIf { it >= 0 } } ?: -1
@@ -94,9 +102,17 @@ object SheetTable {
                     date = parseDate(dateText),
                     time = runCatching { LocalTime.parse(timeText, TIME_FORMAT) }.getOrNull(),
                     id = r.at(id).ifBlank { "$dateText|$timeText|${r.at(number)}" },
+                    sourceId = sourceId,
                 )
             }
-            .sortedWith(compareByDescending<RemoteCall> { it.date }.thenByDescending { it.time })
+            .sortedWith(NEWEST_FIRST)
+    }
+
+    /** The calls of several phones in one list, newest first. Equal times keep the phones' order. */
+    fun combine(lists: List<List<RemoteCall>>): List<RemoteCall> = when (lists.size) {
+        0 -> emptyList()
+        1 -> lists.first()
+        else -> lists.flatten().sortedWith(NEWEST_FIRST)
     }
 
     private fun parseDate(text: String): LocalDate? =

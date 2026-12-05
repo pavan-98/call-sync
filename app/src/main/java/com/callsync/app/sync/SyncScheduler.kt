@@ -41,7 +41,7 @@ object SyncScheduler {
         if (host && settings.uploadAfterCall) watchCallLog(context, replace) else wm.cancelUniqueWork(HOST_AFTER_CALL)
 
         // The background check exists for the notifications; with them off the list updates when the app opens.
-        val receiver = settings.role == Role.RECEIVER && settings.receiverSheetLink.isNotEmpty() && settings.alertMode != AlertMode.OFF
+        val receiver = settings.role == Role.RECEIVER && (settings.receiverSources.isNotEmpty() || settings.legacySheet != null) && settings.alertMode != AlertMode.OFF
         if (receiver) scheduleCheck(wm, settings, replace) else wm.cancelUniqueWork(RECEIVER_CHECK)
     }
 

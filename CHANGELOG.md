@@ -2,6 +2,22 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.5.0]
+
+### New
+- **Follow up to 3 phones on a receiver:** add the Google Sheets of up to three host phones in **Settings → Phones → Add phone** and see all their calls in one call log. Each phone has a name and a colour, shown on its calls.
+- **Pick a phone in the call log:** tap *All phones* or one phone's name at the top of the call log to see only its calls. Search, date and type filters work with it.
+- **Choose where the call log opens:** **Settings → Open the call log on** sets *All phones* or one phone as the default.
+- Missed-call notifications and contact history cover every phone and say which phone a call came from.
+- **Style:** choose **Material 3** (the default) or **Material 3 Expressive** in Settings. Expressive has rounder shapes, bolder titles and springier screen transitions.
+
+### Changed
+- **Google Sheet link** and **Disconnect sheet** moved to **Settings → Phones**. Tap a phone to rename it, change its colour or sheet, or remove it.
+- After updating, your sheet and its downloaded calls are kept as *Phone 1*, so nothing is downloaded again.
+
+### Coming later
+- The Google Sheets script will be changed so that several host phones can upload to the same sheet, with a column that says which phone each call is from.
+
 ## [1.4.1]
 
 ### Changed
