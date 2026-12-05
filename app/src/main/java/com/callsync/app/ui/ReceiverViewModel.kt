@@ -100,18 +100,19 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
 
     // These wait for a download the background check may be running, so they run off the main thread.
 
+    // Each changes only its own field, so a rename and a colour change made quickly one after the
+    // other don't undo each other.
+
     fun renameSource(id: String, label: String) {
-        val source = source(id) ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { repo.update(id, label, source.colorIndex) }
+            withContext(Dispatchers.IO) { repo.update(id, label = label) }
             reloadSources()
         }
     }
 
     fun recolorSource(id: String, colorIndex: Int) {
-        val source = source(id) ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { repo.update(id, source.label, colorIndex) }
+            withContext(Dispatchers.IO) { repo.update(id, colorIndex = colorIndex) }
             reloadSources()
         }
     }

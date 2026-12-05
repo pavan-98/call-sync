@@ -83,10 +83,10 @@ class ReceiverRepository(context: Context) {
         }
     }
 
-    /** Renames phone [id] or changes its colour. */
-    fun update(id: String, label: String, colorIndex: Int) = synchronized(LOCK) {
+    /** Renames phone [id] and/or changes its colour; null keeps the current value. */
+    fun update(id: String, label: String? = null, colorIndex: Int? = null) = synchronized(LOCK) {
         val source = sources.firstOrNull { it.id == id } ?: return@synchronized
-        save(source.copy(label = label.trim().ifEmpty { source.label }, colorIndex = colorIndex))
+        save(source.copy(label = label?.trim()?.ifEmpty { null } ?: source.label, colorIndex = colorIndex ?: source.colorIndex))
     }
 
     /** Stops following phone [id]: removes its link and its downloaded calls from this phone. */

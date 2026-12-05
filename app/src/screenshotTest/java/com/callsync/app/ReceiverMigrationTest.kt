@@ -75,4 +75,16 @@ class ReceiverMigrationTest {
         assertEquals(0L, settings.receiverLastFetch)
         assertFalse(File(app.filesDir, "receiver/a.csv").exists())
     }
+
+    @Test
+    fun renameAndRecolourChangeOnlyTheirOwnField() {
+        val settings = Settings(app)
+        settings.receiverSources = listOf(com.callsync.app.data.Source("a", "Phone 1", link, 0))
+        val repo = ReceiverRepository(app)
+        repo.update("a", label = "Shop")
+        repo.update("a", colorIndex = 2)
+        repo.update("a", label = "  ")
+        assertEquals("Shop", repo.sources.single().label)
+        assertEquals(2, repo.sources.single().colorIndex)
+    }
 }
