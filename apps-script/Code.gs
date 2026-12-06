@@ -1,6 +1,10 @@
 /**
  * Call Sync -> Google Sheets receiver. Script version 2.
  *
+ * Copyright (C) 2026 Pavan Kalyan Neerukonda. https://github.com/pavan-98/call-sync
+ * Free software under the GNU General Public License, version 3 or later: you may share and change
+ * it, keeping this notice. It comes WITHOUT ANY WARRANTY. See the LICENSE file in the repository.
+ *
  * New sheet:
  *   1. Create a Google Sheet, then Extensions > Apps Script, and paste this whole file in.
  *   2. (Optional) set TOKEN below to a secret word and add ?token=<word> to the URL in the app.

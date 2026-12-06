@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -107,14 +106,14 @@ fun DocumentScreen(document: Document, currentVersion: String, onBack: () -> Uni
                 "Couldn't open ${document.asset}.",
                 modifier = Modifier.padding(padding).padding(24.dp),
             )
-            document == Document.LICENSE -> LazyColumn(Modifier.fillMaxSize().padding(padding)) {
-                item {
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.padding(20.dp),
-                    )
+            document == Document.LICENSE -> {
+                val paragraphs = remember(text) { licenseParagraphs(text) }
+                LazyColumn(
+                    Modifier.fillMaxSize().padding(padding),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                ) {
+                    items(paragraphs) { p -> Text(p, style = MaterialTheme.typography.bodySmall) }
                 }
             }
             document == Document.SETUP -> {
@@ -250,3 +249,12 @@ fun shareScript(context: Context) {
         .putExtra(android.content.Intent.EXTRA_TEXT, script)
     runCatching { context.startActivity(android.content.Intent.createChooser(send, "Send the script")) }
 }
+
+/**
+ * The license text as paragraphs: its lines are wrapped at about 72 characters for a wide screen,
+ * so the lines of each paragraph are joined and the phone wraps them instead.
+ */
+internal fun licenseParagraphs(text: String): List<String> =
+    text.replace("\r\n", "\n").split(Regex("\n\\s*\n"))
+        .map { p -> p.lines().joinToString(" ") { it.trim() }.trim() }
+        .filter { it.isNotEmpty() }

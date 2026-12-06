@@ -112,12 +112,14 @@ fun AboutScreen(appVm: AppViewModel, onBack: () -> Unit, onOpenDocument: (Docume
                 Actions.openUrl(context, "${UpdateChecker.REPO_URL}/issues")
             }
             SettingRow("Privacy", "What the app does with your data", Icons.Default.Lock, onClick = { dialog = "privacy" })
-            SettingRow("License", "MIT License", Icons.Default.Info) {
+            SettingRow("License", "GNU GPL version 3 or later", Icons.Default.Info) {
                 onOpenDocument(Document.LICENSE)
             }
             SettingRow("Open-source libraries", null, Icons.AutoMirrored.Filled.List, onClick = { dialog = "libraries" })
             Text(
-                "© 2026 Pavan Kalyan Neerukonda · MIT License",
+                "© 2026 Pavan Kalyan Neerukonda\n" +
+                    "Free software under the GNU GPL version 3 or later. You may share and change it under its terms, " +
+                    "keeping this notice and the credit to the original author. It comes with no warranty.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

@@ -4,7 +4,7 @@
 
 [![Build APK](https://github.com/pavan-98/call-sync/actions/workflows/build.yml/badge.svg)](https://github.com/pavan-98/call-sync/actions/workflows/build.yml)
 [![Latest release](https://img.shields.io/github/v/release/pavan-98/call-sync)](https://github.com/pavan-98/call-sync/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 Call Sync is an Android app that keeps a record of your phone calls and text messages and shares it through Google Sheets.
 
@@ -480,4 +480,18 @@ To check the receiver against a real sheet (keep real links out of the code):
 
 ## 12. License
 
-Call Sync is open source under the [MIT License](LICENSE). Contributions, bug reports and ideas are welcome in [Issues](https://github.com/pavan-98/call-sync/issues).
+Copyright © 2026 Pavan Kalyan Neerukonda.
+
+Call Sync is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It is distributed in the hope that it will be useful, but **without any warranty**; without even the implied warranty of merchantability or fitness for a particular purpose. See the [GNU General Public License](LICENSE) for more details.
+
+In short: you may use, study, share and change Call Sync. If you share it, or an app built from its code, you must:
+
+- **give credit:** keep the copyright notice above and the author attribution below, also in the app's About screen (the GPL calls this the *Appropriate Legal Notices*);
+- **say what you changed**, with the date;
+- **share the source:** release your whole app's source code under the GPL too, so it can't become a closed-source app.
+
+**Additional term (GPL section 7(b)):** copies and modified versions of Call Sync, and apps that contain its code, must keep the author attribution *"Based on Call Sync by Pavan Kalyan Neerukonda (https://github.com/pavan-98/call-sync)"* in the Appropriate Legal Notices they show, such as an About screen.
+
+Versions up to 1.6.0 were released under the MIT License, and copies of those versions stay under it.
+
+Contributions, bug reports and ideas are welcome in [Issues](https://github.com/pavan-98/call-sync/issues).
