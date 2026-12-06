@@ -98,6 +98,23 @@ class Settings(context: Context) {
         get() = enumPref("check_interval", CheckInterval.MIN_15)
         set(v) = prefs.edit { putString("check_interval", v.name) }
 
+    /** Receiver: notify about new text messages (received ones) found by the background check. */
+    var messageAlerts: Boolean
+        get() = prefs.getBoolean("message_alerts", true)
+        set(v) = prefs.edit { putBoolean("message_alerts", v) }
+
+    /** Receiver: messages announced since the app was last opened, one line each (newest first). */
+    var pendingMessageAlerts: List<String>
+        get() = prefs.getString("pending_message_alerts", null)?.let { json ->
+            runCatching { JSONArray(json).let { a -> List(a.length()) { a.getString(it) } } }.getOrNull()
+        }.orEmpty()
+        set(v) = prefs.edit { putString("pending_message_alerts", JSONArray(v).toString()) }
+
+    /** Whether the first-start welcome (with the setup steps) has been shown. */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(v) = prefs.edit { putBoolean("onboarded", v) }
+
     /** Receiver: whether the notification permission has been asked for once (so it isn't asked again and again). */
     var askedNotificationPermission: Boolean
         get() = prefs.getBoolean("asked_notification_permission", false)
@@ -215,6 +232,44 @@ class Settings(context: Context) {
         get() = prefs.getString("sheets_url", null).orEmpty()
         set(v) = prefs.edit { putString("sheets_url", v.trim()) }
 
+    /** Host: this phone's name in the sheet's Phone column, so several phones can share one sheet. */
+    var phoneName: String
+        get() = prefs.getString("phone_name", null)?.trim()?.ifEmpty { null } ?: defaultPhoneName()
+        set(v) = prefs.edit { putString("phone_name", v.trim()) }
+
+    /** Host: stays the same when the phone is renamed, so receivers keep its calls together. Made once. */
+    val phoneId: String
+        get() = prefs.getString("phone_id", null) ?: ("p" + java.util.UUID.randomUUID().toString().replace("-", "").take(9))
+            .also { id -> prefs.edit { putString("phone_id", id) } }
+
+    /** Host: also read text messages and upload them to the Google Sheet. */
+    var syncMessages: Boolean
+        get() = prefs.getBoolean("sync_messages", false)
+        set(v) = prefs.edit { putBoolean("sync_messages", v) }
+
+    /** Host: whether the "Also sync text messages?" question has been answered. */
+    var askedMessages: Boolean
+        get() = prefs.getBoolean("asked_messages", false)
+        set(v) = prefs.edit { putBoolean("asked_messages", v) }
+
+    /** Host: put the text messages in the Excel, CSV or PDF file too. */
+    var fileIncludesMessages: Boolean
+        get() = prefs.getBoolean("file_includes_messages", false)
+        set(v) = prefs.edit { putBoolean("file_includes_messages", v) }
+
+    /** Host: the version of the Google Sheets script, from its last reply; 0 = not known yet. */
+    var scriptVersion: Int
+        get() = prefs.getInt("script_version", 0)
+        set(v) = prefs.edit { putInt("script_version", v) }
+
+    /** Host: when [scriptVersion] was last asked for. */
+    var scriptCheckedAt: Long
+        get() = prefs.getLong("script_checked_at", 0L)
+        set(v) = prefs.edit { putLong("script_checked_at", v) }
+
+    /** Host: messages are read when they go to the sheet or into the file (and Android allows it). */
+    val wantsMessages: Boolean get() = syncMessages || fileIncludesMessages
+
     var lastSyncAt: Long
         get() = prefs.getLong("last_sync_at", 0L)
         set(v) = prefs.edit { putLong("last_sync_at", v) }
@@ -226,6 +281,16 @@ class Settings(context: Context) {
     var lastSyncOk: Boolean
         get() = prefs.getBoolean("last_sync_ok", true)
         set(v) = prefs.edit { putBoolean("last_sync_ok", v) }
+
+    private fun defaultPhoneName(): String {
+        val model = android.os.Build.MODEL?.trim().orEmpty()
+        val maker = android.os.Build.MANUFACTURER?.trim().orEmpty()
+        return when {
+            model.isEmpty() -> "My phone"
+            maker.isEmpty() || model.startsWith(maker, ignoreCase = true) -> model
+            else -> maker.replaceFirstChar { it.uppercase() } + " " + model
+        }
+    }
 
     private fun sanitize(name: String): String =
         name.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "CallRecords" }

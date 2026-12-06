@@ -2,6 +2,23 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.6.0]
+
+### New
+- **Text messages:** the host can also upload its SMS (received and sent) to the Google Sheet, into a new **Messages** tab. After you allow call-log access, Call Sync asks *"Also sync text messages?"*; you can change it later with the **Text messages** switch on the host screen. New messages are uploaded within a few seconds.
+- **Messages on receivers:** a **Calls | Messages** switch at the top of the call log shows the texts, with search, phone chips, *All / Received / Sent* and the date filter. Contact history shows calls and messages together.
+- **New-message notifications** with a **Reply** button. On by default; turn them off in **Settings → New-message notifications**.
+- **One sheet for several phones:** paste the same script URL into several host phones and give each a name (**This phone's name** on the host screen). Every row says which phone it came from, and receivers show each phone in the sheet separately, with its own name and colour. Separate sheets per phone still work; a receiver follows up to 3 phones in all.
+- **Messages in the file:** tick **Include text messages** in the File card to add them to the Excel file (own sheet), CSV (second table) or PDF (own section).
+- **Welcome screen** for first-time users with the setup in four short steps.
+- **Settings → Google Sheets setup:** the full setup guide inside the app, with **Copy script** and **Share script** buttons.
+
+### Changed
+- **New Google Sheets script (version 2).** Paste it into the sheet you already use and deploy a new version: the same sheet and URL keep working, the *Phone* and *Phone ID* columns and the *Messages* tab are added, and nothing already in the sheet is lost or duplicated. See *Updating the script* in the setup guide.
+- Sheets with the old script keep working for calls. The host says when the script needs updating to upload messages.
+- Columns are found by their header name, so columns you add at the end of a tab don't get in the way.
+- The receiver checks for new calls and messages every minute while the app is open.
+
 ## [1.5.0]
 
 ### New

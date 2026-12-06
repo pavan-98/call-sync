@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -78,9 +79,19 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.rememberDateRangePickerState
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.lifecycle.repeatOnLifecycle
 import com.callsync.app.data.AlertMode
 import com.callsync.app.notify.Alerts
 import java.time.LocalDate
+
+private enum class MessageFilter(val label: String, val matches: (Boolean) -> Boolean) {
+    ALL("All", { true }),
+    RECEIVED("Received", { sent -> !sent }),
+    SENT("Sent", { sent -> sent }),
+}
 
 private enum class Filter(val label: String, val matches: (Kind) -> Boolean) {
     ALL("All", { true }),
@@ -97,10 +108,19 @@ fun ReceiverScreen(
     onOpenContact: (String) -> Unit,
     onEditQuickTexts: () -> Unit,
 ) {
-    // Pull new calls whenever the app is opened or brought back to the screen.
+    // Pull new calls whenever the app is opened or brought back to the screen, and every minute while it's open.
     LifecycleResumeEffect(Unit) {
         vm.syncIfStale()
         onPauseOrDispose { }
+    }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                vm.syncIfStale()
+            }
+        }
     }
     if (!vm.connected) {
         ConnectScreen(vm = vm, sourceId = null, onDone = {}, onBack = null, onOpenSettings = onOpenSettings, banner = banner)
@@ -175,7 +195,7 @@ fun ConnectScreen(
             ) {
                 if (!firstPhone && editing == null) {
                     Text(
-                        "Each host phone uploads to its own Google Sheet. You can follow up to " +
+                        "Each host phone uploads to its own Google Sheet, or several phones share one sheet. You can follow up to " +
                             "${com.callsync.app.data.Source.MAX} phones and see their calls together.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
@@ -201,7 +221,7 @@ fun ConnectScreen(
                         onValueChange = { name = it },
                         label = { Text("Name this phone (optional)") },
                         placeholder = { Text(defaultName) },
-                        supportingText = { Text("Shown on its calls, e.g. Shop or Home") },
+                        supportingText = { Text("Shown on its calls, e.g. Shop or Home. A sheet shared by several phones uses their own names.") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -250,10 +270,13 @@ private fun CallLogScreen(
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var dateFilter by rememberSaveable(saver = DATE_FILTER_SAVER) { mutableStateOf(DateFilter()) }
     var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
+    var messageFilter by rememberSaveable { mutableStateOf(MessageFilter.ALL) }
+    val showMessages = vm.showMessages && vm.hasMessages
 
-    // Opening the call log counts as seeing the calls the notification announced.
-    LifecycleResumeEffect(Unit) {
+    // Opening the call log counts as seeing the calls the notification announced (and the messages list, the messages).
+    LifecycleResumeEffect(showMessages) {
         Alerts.clear(context)
+        if (showMessages) Alerts.clearMessages(context)
         onPauseOrDispose { }
     }
     // Ask once for permission to show missed-call notifications (Android 13+).
@@ -268,11 +291,29 @@ private fun CallLogScreen(
     }
 
     // With more than one phone: the phone shown (null = all), its calls, and each call's phone tag.
-    val multiPhone = vm.sources.size > 1
+    val multiPhone = vm.phones.size > 1
     val scoped = remember(vm.calls, vm.selectedSource) {
-        vm.selectedSource?.let { id -> vm.calls.filter { it.sourceId == id } } ?: vm.calls
+        vm.selectedSource?.let { id -> vm.calls.filter { it.phoneId == id } } ?: vm.calls
     }
-    val sourcesById = remember(vm.sources) { vm.sources.associateBy { it.id } }
+    val sourcesById = remember(vm.phones) { vm.phones.associateBy { it.id } }
+    val scopedMessages = remember(vm.messages, vm.selectedSource) {
+        vm.selectedSource?.let { id -> vm.messages.filter { it.phoneId == id } } ?: vm.messages
+    }
+    val shownMessages = remember(scopedMessages, query, messageFilter, dateFilter) {
+        val today = LocalDate.now()
+        val q = query.trim().lowercase(Locale.getDefault())
+        val digits = q.filter { it.isDigit() }
+        scopedMessages.filter { m ->
+            messageFilter.matches(m.sent) && dateFilter.matches(m.date, today) && (
+                q.isEmpty() ||
+                    m.name.lowercase(Locale.getDefault()).contains(q) ||
+                    m.number.lowercase(Locale.getDefault()).contains(q) ||
+                    m.text.lowercase(Locale.getDefault()).contains(q) ||
+                    (digits.length >= 3 && m.number.filter { it.isDigit() }.contains(digits))
+                )
+        }
+    }
+    val messageDays = remember(shownMessages) { shownMessages.groupBy { it.date?.toString() ?: it.dateText } }
     val shown = remember(scoped, query, filter, dateFilter) {
         val today = LocalDate.now()
         val q = query.trim().lowercase(Locale.getDefault())
@@ -300,15 +341,16 @@ private fun CallLogScreen(
                 title = {
                     Column {
                         Text(
-                            "Call Log",
+                            if (showMessages) "Messages" else "Call Log",
                             fontWeight = FontWeight.Bold,
                             style = if (LocalThemeStyle.current == ThemeStyle.EXPRESSIVE) MaterialTheme.typography.headlineSmall
                             else LocalTextStyle.current,
                         )
                         Text(
                             listOfNotNull(
-                                vm.source(vm.selectedSource)?.label,
-                                updatedLabel(scoped.size, vm.lastFetch),
+                                vm.phone(vm.selectedSource)?.label,
+                                if (showMessages) updatedLabel(scoped.size, vm.lastFetch, scopedMessages.size).substringAfter(", ")
+                                else updatedLabel(scoped.size, vm.lastFetch),
                             ).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,10 +378,32 @@ private fun CallLogScreen(
                     }
                 }
             }
+            if (vm.hasMessages) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    listOf(false to "Calls", true to "Messages").forEachIndexed { i, (messages, label) ->
+                        SegmentedButton(
+                            selected = showMessages == messages,
+                            onClick = { vm.showMessages = messages },
+                            shape = SegmentedButtonDefaults.itemShape(i, 2),
+                            icon = {},
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (messages) AppIcons.Message else Icons.Default.Call,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search name or number") },
+                placeholder = { Text(if (showMessages) "Search name, number or text" else "Search name or number") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -356,9 +420,52 @@ private fun CallLogScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 DateChip(dateFilter, onChange = { dateFilter = it })
-                Filter.entries.forEach { f ->
-                    FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }, shape = pillOr(FilterChipDefaults.shape))
+                if (showMessages) {
+                    MessageFilter.entries.forEach { f ->
+                        FilterChip(selected = messageFilter == f, onClick = { messageFilter = f }, label = { Text(f.label) }, shape = pillOr(FilterChipDefaults.shape))
+                    }
+                } else {
+                    Filter.entries.forEach { f ->
+                        FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }, shape = pillOr(FilterChipDefaults.shape))
+                    }
                 }
+            }
+
+            if (showMessages) {
+                val messageIds = remember(vm.messages) {
+                    java.util.IdentityHashMap<com.callsync.app.remote.RemoteMessage, Int>().apply { vm.messages.forEachIndexed { i, m -> put(m, i) } }
+                }
+                PullToRefreshBox(isRefreshing = vm.loading, onRefresh = { vm.sync() }, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        if (shownMessages.isEmpty()) {
+                            item {
+                                Text(
+                                    when {
+                                        scopedMessages.isEmpty() -> "No messages in the sheet yet. Turn on Sync text messages on the host phone."
+                                        dateFilter.active -> "No messages match on these dates."
+                                        else -> "No messages match."
+                                    },
+                                    Modifier.padding(24.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        messageDays.forEach { (day, list) ->
+                            stickyHeader(key = "mh_$day") { MessageDayHeader(list) }
+                            items(list, key = { m -> "m_" + (messageIds[m] ?: m.hashCode()) }) { m ->
+                                Box(Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)) {
+                                    MessageRow(
+                                        message = m,
+                                        onOpenContact = { onOpenContact(m.contactKey) },
+                                        onShowActions = { sheetCall = m.asCall() },
+                                        source = if (multiPhone) sourcesById[m.phoneId] else null,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                return@Column
             }
 
             val ids = remember(vm.calls) {
@@ -390,7 +497,7 @@ private fun CallLogScreen(
                                     onOpenContact = { onOpenContact(call.contactKey) },
                                     onShowActions = { sheetCall = call },
                                     onSwipeMessage = { swipeMessage(call) },
-                                    source = if (multiPhone) sourcesById[call.sourceId] else null,
+                                    source = if (multiPhone) sourcesById[call.phoneId] else null,
                                 )
                             }
                         }
@@ -403,7 +510,7 @@ private fun CallLogScreen(
     sheetCall?.let { call ->
         ActionsSheet(
             call = call,
-            callCount = remember(call, vm.calls) { vm.callsWith(call.contactKey).size },
+            callCount = remember(call, vm.calls, vm.messages) { vm.callsWith(call.contactKey).size + vm.messagesWith(call.contactKey).size },
             onDismiss = { sheetCall = null },
             onOpenHistory = { onOpenContact(call.contactKey) },
             onEditQuickTexts = onEditQuickTexts,
@@ -424,7 +531,7 @@ private fun PhoneChips(vm: ReceiverViewModel) {
             label = { Text("All phones") },
             shape = pillOr(FilterChipDefaults.shape),
         )
-        vm.sources.forEach { source ->
+        vm.phones.forEach { source ->
             FilterChip(
                 selected = vm.selectedSource == source.id,
                 onClick = { vm.selectSource(source.id) },

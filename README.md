@@ -6,11 +6,11 @@
 [![Latest release](https://img.shields.io/github/v/release/pavan-98/call-sync)](https://github.com/pavan-98/call-sync/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Call Sync is an Android app that keeps a record of your phone calls and shares it through Google Sheets.
+Call Sync is an Android app that keeps a record of your phone calls and text messages and shares it through Google Sheets.
 
-- A **host** phone reads its call log through the day (every 15 minutes to once a day, and right after each call). It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**.
-- A **receiver** phone opens that Google Sheet and shows the calls as a **call log**, and **notifies you about new missed calls**. Tap a call to dial, swipe right to call, swipe left to message.
-- A receiver can follow **up to 3 host phones** (each with its own sheet) and shows their calls together, or one phone at a time.
+- A **host** phone reads its call log through the day (every 15 minutes to once a day, and right after each call). It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**. If you allow it, it also uploads its **text messages (SMS)** within seconds of each one.
+- A **receiver** phone opens that Google Sheet and shows the calls as a **call log** and the texts as a **message list**, and **notifies you about new missed calls and messages**. Tap a call to dial, swipe right to call, swipe left to message.
+- A receiver can follow **up to 3 host phones** and shows their calls together, or one phone at a time. Each host can have its own sheet, or several hosts can **share one sheet**.
 
 ```
  Host phone                         Google Sheet                     Receiver phone(s)
@@ -19,9 +19,11 @@ Call Sync is an Android app that keeps a record of your phone calls and shares i
  each call + on a schedule          (one row per call,               search, date & type filters,
  keeps CallRecords.xlsx/csv/pdf     no duplicates)                   missed-call notifications,
  in a folder you choose                                              swipe to call / message
+ reads text messages       ──────►  "Messages" tab      ──────────►  message list
+ as they arrive (optional)          (one row per SMS)                new-message notifications
 ```
 
-You can use just the host (to keep a file) or host + receivers.
+You can use just the host (to keep a file) or host + receivers. The first time you open the app, a short welcome screen explains the setup; the full guide is in **Settings → Google Sheets setup** and in [docs/google-sheets-setup.md](docs/google-sheets-setup.md).
 
 ### Screenshots
 
@@ -32,6 +34,8 @@ You can use just the host (to keep a file) or host + receivers.
 | <img src="docs/screenshots/2-host.png" width="200" alt="Host screen"> | <img src="docs/screenshots/1-role-picker.png" width="200" alt="Role picker"> | <img src="docs/screenshots/7-settings.png" width="200" alt="Settings"> | <img src="docs/screenshots/8-about.png" width="200" alt="About"> |
 | **Date filter** | **What's new** | **One phone's calls** | **Material 3 Expressive** |
 | <img src="docs/screenshots/10-date-filter.png" width="200" alt="Date filter"> | <img src="docs/screenshots/9-whats-new.png" width="200" alt="What's new"> | <img src="docs/screenshots/11-phone-filter.png" width="200" alt="Call log showing one phone's calls"> | <img src="docs/screenshots/12-expressive.png" width="200" alt="Call log in Material 3 Expressive style"> |
+| **Text messages** | **Welcome** | **Google Sheets setup** | |
+| <img src="docs/screenshots/13-messages.png" width="200" alt="Text messages on a receiver"> | <img src="docs/screenshots/14-welcome.png" width="200" alt="Welcome screen"> | <img src="docs/screenshots/15-setup-guide.png" width="200" alt="Google Sheets setup guide"> | |
 
 <sub>Screenshots use made-up demo data.</sub>
 
@@ -78,7 +82,8 @@ The host is the phone whose calls you want to record.
 
 1. Open Call Sync and choose **Host**.
 2. Tap **Allow call log access** and allow it. The app immediately imports every call still in the phone's call log.
-3. **File → Format:** choose **Excel**, **CSV** or **PDF**, and optionally change the **file name** (default `CallRecords`).
+   - Call Sync then asks **"Also sync text messages?"**. Tap **Yes, sync messages** and allow *SMS* to upload texts too, or **No, only calls**. You can change this later with the **Text messages** switch on the host screen.
+3. **File → Format:** choose **Excel**, **CSV** or **PDF**, and optionally change the **file name** (default `CallRecords`). Tick **Include text messages** to put the texts in the file as well (Android asks for the SMS permission if needed).
 4. **File → Choose folder:** pick where the file should be saved, e.g. create `Documents/CallRecords`. The same file in that folder is overwritten with the full history at every sync.
    - If you skip this, the file is kept inside the app. Use **Open** or **Share** to get it.
 5. **Automatic updates:** leave **Update automatically** on.
@@ -94,13 +99,15 @@ The host is the phone whose calls you want to record.
 
 The **Status** card shows how many calls are stored, how the last sync went and when it updates automatically. **Sync now** runs a sync at any time.
 
+**Text messages** are uploaded within a few seconds of arriving or being sent (Android tells Call Sync about each new SMS), as well as at every sync. Both received and sent SMS are included, one-time codes too. MMS and chat apps (WhatsApp, RCS chats) are not.
+
 **Why the host keeps its own copy:** Android only keeps the most recent few hundred calls in its call log. Call Sync stores every call it has seen, so the file and the sheet keep calls that Android has already deleted.
 
 ---
 
 ## 3. Connect the host to Google Sheets
 
-This is a one-time setup. Do it on a **computer**, because the Apps Script editor is hard to use on a phone.
+This is a one-time setup. Do it on a **computer**, because the Apps Script editor is hard to use on a phone. The same steps are in the app (**Settings → Google Sheets setup**, with **Copy script** and **Share script** buttons) and in [docs/google-sheets-setup.md](docs/google-sheets-setup.md).
 
 ### 3.1 Create the sheet and add the script
 
@@ -123,11 +130,16 @@ This is a one-time setup. Do it on a **computer**, because the Apps Script edito
 ### 3.3 Paste it into the app
 
 1. On the host phone, under **Upload to Google Sheets (optional)**, paste the URL and tap **Save**.
-2. The app syncs straight away. A tab called **Call Records** appears in your sheet with all calls.
+2. Under **This phone's name**, give the phone a name (e.g. *Shop*; the default is the phone's model) and tap **Save name**. It is written next to every call and message.
+3. The app syncs straight away. A tab called **Call Records** appears in your sheet with all calls, and a **Messages** tab once text messages are on.
 
-From then on every sync adds only the calls the sheet doesn't have yet. Each call has an **ID** (last column), so a call is never added twice, even if the app re-sends it. If the phone is offline, the calls are sent at the next sync.
+From then on every sync adds only the rows the sheet doesn't have yet. Each row has an **ID** and the **Phone ID** of the phone that sent it, so nothing is added twice, even if the app re-sends it. If the phone is offline, the calls are sent at the next sync.
 
-### 3.4 Optional: protect the sheet with a token
+### 3.4 One sheet for several phones (optional)
+
+Paste the **same** `/exec` URL into every host phone that should use the sheet, and give each phone its own name. Every row says which phone it came from (*Phone* and *Phone ID* columns), and receivers show each phone separately, in its own colour. You can also keep giving each host its own sheet: both ways work, and a receiver can mix them (up to 3 phones in all).
+
+### 3.5 Optional: protect the sheet with a token
 
 Anyone who knows the `/exec` URL could add rows to your sheet. To prevent that:
 
@@ -135,9 +147,19 @@ Anyone who knows the `/exec` URL could add rows to your sheet. To prevent that:
 2. **Deploy → Manage deployments →** ✏️ **→ Version: New version → Deploy**. The URL stays the same.
 3. In the app, add `?token=mango42` to the end of the URL (`…/exec?token=mango42`) and tap **Save**.
 
-### 3.5 Changing the script later
+### 3.6 Changing the script later
 
 Edits to the script only take effect after **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. Creating a *new deployment* instead gives a new URL, which you'd have to paste into the app again.
+
+### 3.7 Updating a sheet made with an older version
+
+Sheets made before 1.6.0 use the old script (calls only, one phone). They keep working: the app sends them calls as before, and says *"update the script to also upload messages"* when messages are on. To upgrade the **same** sheet, with the same URL and nothing lost:
+
+1. Open the sheet → **Extensions → Apps Script**, delete the old code and paste the new [`Code.gs`](apps-script/Code.gs). Set the same `TOKEN` again if you had one. **Save**.
+2. Optional: pick **setup** in the function list and click **Run**. It adds the *Phone* and *Phone ID* columns and the *Messages* tab (the next upload does this anyway). After that the sheet also has a **Call Sync → Upgrade sheet** menu.
+3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
+
+On its next sync the host notices the new script and sends its calls once more; the script marks the rows it already has as that phone's instead of adding them twice. The old script is kept in the repository as [`Code-v1.gs`](apps-script/Code-v1.gs).
 
 ---
 
@@ -161,15 +183,15 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 
 ### 4.1 Follow more phones (up to 3)
 
-Each host phone uploads to **its own** Google Sheet (set up [step 3](#3-connect-the-host-to-google-sheets) on each host). A receiver can follow up to three of them:
+When several hosts share **one** sheet ([3.4](#34-one-sheet-for-several-phones-optional)), connecting that sheet is enough: the receiver finds the phones in it by itself, and each gets its own name and colour (rename or recolour them in **Settings → Phones**).
+
+When each host has **its own** sheet, add each one:
 
 1. Share each host's sheet as above and send the links to the receiver phone.
 2. On the receiver open **⚙️ Settings → Phones → Add phone**.
 3. Paste the link, optionally give the phone a name (e.g. *Shop* or *Home*; otherwise *Phone 2*, *Phone 3*), and tap **Connect**.
 
-The first sheet you connected is *Phone 1*; rename it in **Settings → Phones → Phone 1 → Name**. Adding the same sheet twice isn't possible.
-
-> Several host phones uploading into **one** shared sheet isn't supported yet. The Google Sheets script will be changed to allow it later.
+The first sheet you connected is *Phone 1*; rename it in **Settings → Phones → Phone 1 → Name**. Adding the same sheet twice isn't possible. A receiver shows up to 3 phones in all, whether they share a sheet or not.
 
 ---
 
@@ -187,17 +209,20 @@ The first sheet you connected is *Phone 1*; rename it in **Settings → Phones �
 - **Filter by type:** *All*, *Missed*, *Incoming*, *Outgoing*.
 - **Filter by date:** tap **📅 Date** for *Today*, *Yesterday*, *Last 7 days*, *Last 30 days* or *This month*, or **Pick dates…** to choose one day or a range in a calendar. Tap **✕** on the chip to show every date again. Date, type and search work together.
 - **More than one phone:** each call shows the name of the phone it came from, in that phone's colour. Tap **All phones** or a phone's name at the top of the list to see only that phone's calls; the search, date and type filters work with it. Choose which one the call log opens on in **Settings → Open the call log on**.
+- **Text messages:** when the sheet has a *Messages* tab, **Calls | Messages** buttons appear at the top. The message list has search, phone chips and *All / Received / Sent*, grouped by day. Tap a message to see that person's history, long-press for call / SMS / WhatsApp options. Contact history shows calls and messages together.
 - **Get new calls:** tap **Sync** at the top, or pull the list down. The app also syncs by itself when you open it (you can turn this off in Settings).
 - **Offline:** the last downloaded list is kept, so it opens without internet.
 - **Change a phone's sheet, name or colour, or remove it:** ⚙️ **Settings → Phones →** tap the phone.
 
 > **WhatsApp** needs numbers in international format. Numbers without a `+` code get your country code, which Call Sync takes from the SIM (e.g. `+91`). Change it in **Settings → Country code for WhatsApp**.
 
-New calls appear on receivers after the host has uploaded them: shortly after each call, and on the host's schedule (see [step 2](#2-set-up-the-host-phone)).
+New calls appear on receivers after the host has uploaded them: shortly after each call, and on the host's schedule (see [step 2](#2-set-up-the-host-phone)). While the receiver app is open it checks the sheet every minute, so new messages show up within about a minute.
 
 ### Notifications
 
 The receiver checks the sheet in the background (every 15 minutes by default) and shows a notification for new **missed calls**, e.g. *"Missed call · Priya Nair"* with a **Call back** button, or *"3 missed calls"* with the list. Tapping it opens that person's calls (or the call log). Opening the call log clears it. When you follow more than one phone, the notification also says which phone the call was on, e.g. *"Today, 15:05 · Shop"*.
+
+**New text messages** are announced too (*"Priya Nair"* with the message, or *"3 new messages"*, with a **Reply** button). They're on by default; turn them off in **⚙️ Settings → New-message notifications**. Android lets a background check run at most every 15 minutes, so with the app closed a message can take up to that long to be announced.
 
 Choose **Missed calls**, **All new calls** or **Off**, and how often to check, in **⚙️ Settings → New-call notifications**. Each check downloads only the last few days of the sheet, so it uses very little data (about 8 KB instead of the whole sheet; the whole sheet is downloaded once a day to pick up any edits).
 
@@ -216,15 +241,17 @@ Open **⚙️ Settings** from the top of the main screen.
 | **Open the call log on** *(receiver, 2+ phones)* | **All phones** (default) or one phone. You can still switch at the top of the call log. |
 | **Sync when the app opens** *(receiver)* | Download new calls every time you open the app. |
 | **New-call notifications** *(receiver)* | Missed calls, All new calls or Off. If Android blocks notifications, an **Allow notifications** row appears. |
-| **Check for new calls** *(receiver)* | Every 15 minutes, 30 minutes or hour, in the background. |
+| **New-message notifications** *(receiver)* | On (default) or off. |
+| **Check for new calls and messages** *(receiver)* | Every 15 minutes, 30 minutes or hour, in the background. |
 | **Call directly** *(receiver)* | Off: tapping a call opens the phone app with the number filled in. On: the call starts straight away. Android asks for the *phone calls* permission the first time; if you refuse, calls keep opening the phone app. |
 | **Swipe actions / Swipe left** *(receiver)* | Turn swipes on or off; swipe-left shows message options, opens SMS, or opens WhatsApp. |
 | **Country code for WhatsApp** *(receiver)* | Added to numbers without a `+` code. |
 | **Quick texts** *(receiver)* | Add, edit, delete or reset the ready-made messages. |
+| **Google Sheets setup** | The step-by-step guide, with buttons to copy or share the script. |
 | **Check for updates automatically** | Look for a new version when the app opens. |
 | **Check for updates now** | Look right away. |
 
-The host's own options (format, folder, how often it updates, Google Sheets URL) stay on its main screen.
+The host's own options (format, folder, how often it updates, text messages, Google Sheets URL, phone name) stay on its main screen.
 
 **About** shows the version, **What's new** (the changes in every version, read inside the app), the privacy summary, the license and the open-source libraries used. Only **Source code** and **Report a problem** open GitHub in your browser, and only when you tap them.
 
@@ -242,13 +269,17 @@ Development builds ("Call Sync (dev)") don't update themselves.
 
 ## 7. The file and the sheet
 
-**Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`. The sheet also has an `ID` column.
+**Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`. The sheet also has `ID`, `Phone` and `Phone ID` columns.
+
+**Text messages** (sheet tab *Messages*, and the file if **Include text messages** is ticked): `Date, Time, Day, Type, Number, Name, Message`. *Type* is Received or Sent; *Name* is taken from calls with the same number. The sheet adds `ID`, `Phone` and `Phone ID`.
+
+Columns are found by their header name, so you can add your own columns at the end of a tab, or move columns around, without breaking the app.
 
 | Format | What you get |
 | --- | --- |
-| **Excel (.xlsx)** | Sheet **Calls** with every call (newest first, header frozen, filters on) and sheet **Daily Summary** with per-day totals: calls, incoming, outgoing, missed, rejected, talk time. |
-| **CSV** | One table with every call. Opens in Excel, Google Sheets, LibreOffice. |
-| **PDF** | A4 report: calls grouped by day, each day headed by its totals; missed calls in red. |
+| **Excel (.xlsx)** | Sheet **Calls** with every call (newest first, header frozen, filters on) and sheet **Daily Summary** with per-day totals: calls, incoming, outgoing, missed, rejected, talk time. With messages, a third sheet **Messages**. |
+| **CSV** | One table with every call; with messages, an empty line and a second table with the messages. Opens in Excel, Google Sheets, LibreOffice. |
+| **PDF** | A4 report: calls grouped by day, each day headed by its totals; missed calls in red. With messages, a *Text messages* section grouped by day; sent messages in blue. |
 
 - **Type** is one of Incoming, Outgoing, Missed, Rejected, Blocked, Voicemail, Answered elsewhere.
 - **Name** is the contact name the phone showed for the call, if any.
@@ -265,13 +296,16 @@ Development builds ("Call Sync (dev)") don't update themselves.
 | Host: automatic updates don't happen, or come late | Set battery to **Unrestricted** and follow the phone-brand tips in [step 2](#2-set-up-the-host-phone). Android may still run it a little late. |
 | Host: *"could not save to folder … choose the folder again"* | The folder was deleted or access was lost. Tap **Change folder** and pick it again. |
 | Host: *"Unexpected reply from Google. Deploy the script with access set to Anyone"* | Redeploy the script with **Who has access: Anyone** (3.2). |
-| Host: *"wrong token"* | The `?token=` in the app doesn't match `TOKEN` in the script (3.4). |
+| Host: *"wrong token"* | The `?token=` in the app doesn't match `TOKEN` in the script (3.5). |
+| Host: *"update the script to also upload messages"* | The sheet still has the old script. Paste the new one into it ([3.7](#37-updating-a-sheet-made-with-an-older-version)). Calls keep uploading in the meantime. |
+| Host: *"text messages not allowed"* | Android's SMS permission was refused. Turn the **Text messages** switch off and on again, or Settings → Apps → Call Sync → Permissions → SMS → Allow. |
 | Host: *"Google Sheets upload failed … will retry"* | Usually no internet. Calls are sent at the next sync. |
-| Host: script changes have no effect | Deploy a **new version** of the existing deployment (3.5). |
+| Host: script changes have no effect | Deploy a **new version** of the existing deployment (3.6). |
 | Receiver: *"Google didn't share this sheet…"* | In the sheet: **Share → General access → Anyone with the link (Viewer)**. |
 | Receiver: *"Sheet not found. Check the link."* | The link is wrong or the sheet was deleted. Copy the link again. |
 | Receiver: *"That isn't a Google Sheets link"* | Paste the `docs.google.com/spreadsheets/…` link, not the `/exec` URL. |
-| Receiver: *"This sheet is already added as …"* | That sheet is already one of your phones. Each host phone needs its own sheet. |
+| Receiver: *"This sheet is already added as …"* | That sheet is already one of your phones. If several hosts share it, they are all shown from that one entry. |
+| Receiver: no **Messages** button | The sheet has no *Messages* tab yet: update its script (3.7) and turn on **Text messages** on the host. The receiver looks for the tab again every hour, or when you tap **Sync**. |
 | Receiver: *"You can follow up to 3 phones"* | Remove a phone in **Settings → Phones** first. |
 | Receiver: one phone's calls are missing, with *"Shop: …"* above the list | Only that phone's sheet couldn't be downloaded (the message says why); the other phones are up to date. |
 | Receiver: *"doesn't look like a Call Sync sheet"* | The sheet has no **Call Records** tab with a *Number* column yet. Let the host sync first. |
@@ -288,10 +322,10 @@ Development builds ("Call Sync (dev)") don't update themselves.
 ## 9. Privacy and security
 
 - **Your data stays with you.** Call data only goes to the folder you choose and to **your own** Google Sheet. The app has no servers, analytics or ads.
-- **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
-- **The script URL** lets anyone who has it add rows. Use a [token](#34-optional-protect-the-sheet-with-a-token) if that matters to you.
+- **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet, and every text message (including one-time codes from banks and apps) if messages are on. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
+- **The script URL** lets anyone who has it add rows. Use a [token](#35-optional-protect-the-sheet-with-a-token) if that matters to you.
 - **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
-- **Permissions:** hosts need *call logs*. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. Nothing else.
+- **Permissions:** hosts need *call logs*, and *SMS* (read and receive) only if you turn on text messages or include them in the file. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. Nothing else.
 - **Network:** besides your Google Sheet, the only connection is the update check to GitHub (`api.github.com`), which sends nothing about you or your calls. Turn it off in Settings if you like.
 
 ---
@@ -430,9 +464,12 @@ To check the receiver against a real sheet (keep real links out of the code):
 | `…/notify/` | Receiver: new-call notifications |
 | `…/contact/` | Phone number matching and WhatsApp number formatting |
 | `…/update/` | Update check and download from GitHub releases |
-| `…/ui/` | Screens (Jetpack Compose): role picker, host, receiver call log, contact history, actions sheet, settings, quick texts, about |
+| `…/ui/` | Screens (Jetpack Compose): welcome, role picker, host, receiver call log, contact history, actions sheet, settings, quick texts, about |
 | `app/src/screenshotTest/` | Renders the README screenshots with demo data |
-| `apps-script/Code.gs` | Google Apps Script that receives uploads into the sheet |
+| `apps-script/Code.gs` | Google Apps Script (version 2) that receives uploads into the sheet: calls, messages, several phones |
+| `apps-script/Code-v1.gs` | The old script (calls only), kept for reference |
+| `apps-script/test/code.test.js` | Tests for the script with a fake SpreadsheetApp: `node apps-script/test/code.test.js` |
+| `docs/google-sheets-setup.md` | The setup guide, also bundled in the app |
 | `scripts/create-signing-key.sh` | Creates the release signing key |
 | `.github/workflows/build.yml` | Tests + dev APK on every push |
 | `.github/workflows/release.yml` | Signed release APK + GitHub Release with notes from `CHANGELOG.md` |

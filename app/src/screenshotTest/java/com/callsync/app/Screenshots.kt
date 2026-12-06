@@ -16,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.callsync.app.data.CallDatabase
 import com.callsync.app.data.CallRecord
 import com.callsync.app.data.CallTypes
+import com.callsync.app.data.MessageRecord
+import com.callsync.app.data.MessageTypes
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import com.callsync.app.data.Source
@@ -30,6 +32,7 @@ import com.callsync.app.ui.ReceiverScreen
 import com.callsync.app.ui.ReceiverViewModel
 import com.callsync.app.ui.RolePickerScreen
 import com.callsync.app.ui.SettingsScreen
+import com.callsync.app.ui.WelcomeScreen
 import com.callsync.app.contact.PhoneNumbers
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -98,6 +101,27 @@ class Screenshots {
         Demo(2, "08:45:00", "Incoming", "9876500111", "Plumber – Suresh", 140),
     )
 
+    private data class DemoMessage(val daysAgo: Long, val time: String, val sent: Boolean, val number: String, val name: String, val text: String)
+
+    private val demoMessages = listOf(
+        DemoMessage(0, "16:50:02", false, "9876500011", "Arjun Sharma", "Reached the site. Can you send the drawings when you're back?"),
+        DemoMessage(0, "15:07:30", false, "9876500022", "Priya Nair", "Called you just now, please call back when free."),
+        DemoMessage(0, "15:10:12", true, "9876500022", "Priya Nair", "In a meeting, will call you at 4."),
+        DemoMessage(0, "12:01:45", false, "AX-SHOPCO", "", "Your order #48213 has been packed and will be delivered tomorrow."),
+        DemoMessage(1, "18:30:00", true, "9876500077", "Meera Iyer", "Thanks for today! Sending the invoice by evening."),
+        DemoMessage(1, "09:12:10", false, "9876500088", "Karthik Reddy", "Running 10 minutes late, sorry."),
+    )
+
+    private fun messagesCsv(messages: List<DemoMessage>): String {
+        val today = LocalDate.now()
+        return buildString {
+            appendLine("\"Date\",\"Time\",\"Day\",\"Type\",\"Number\",\"Name\",\"Message\",\"ID\",\"Phone\",\"Phone ID\"")
+            messages.forEachIndexed { i, m ->
+                appendLine("\"${today.minusDays(m.daysAgo)}\",\"${m.time}\",\"\",\"${if (m.sent) "Sent" else "Received"}\",\"${m.number}\",\"${m.name}\",\"${m.text}\",\"m$i\",\"Shop\",\"pshop\"")
+            }
+        }
+    }
+
     private fun sheetCsv(calls: List<Demo>): String {
         val today = LocalDate.now()
         return buildString {
@@ -119,16 +143,21 @@ class Screenshots {
         File(app.filesDir, "receiver").mkdirs()
         File(app.filesDir, "receiver/shop.csv").writeText(sheetCsv(demo))
         File(app.filesDir, "receiver/home.csv").writeText(sheetCsv(homeDemo))
+        File(app.filesDir, "receiver/shop.messages.csv").writeText(messagesCsv(demoMessages))
         // Host: its local database.
         val types = mapOf("Outgoing" to CallTypes.OUTGOING, "Incoming" to CallTypes.INCOMING, "Missed" to CallTypes.MISSED, "Rejected" to CallTypes.REJECTED)
         CallDatabase.get(app).insertAll(demo.map { d ->
             val at = today.minusDays(d.daysAgo).atTime(LocalTime.parse(d.time)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
             CallRecord(at, d.number, d.name, types.getValue(d.type), d.sec)
         })
+        CallDatabase.get(app).insertMessages(demoMessages.map { m ->
+            val at = today.minusDays(m.daysAgo).atTime(LocalTime.parse(m.time)).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            MessageRecord(at, m.number, m.name, if (m.sent) MessageTypes.SENT else MessageTypes.RECEIVED, m.text)
+        })
         Settings(app).apply {
             val fetched = System.currentTimeMillis() - 5 * 60_000
             receiverSources = listOf(
-                Source("shop", "Shop", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ABCD/edit", 0, "sheet=Call%20Records", fetched, fetched),
+                Source("shop", "Shop", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ABCD/edit", 0, "sheet=Call%20Records", fetched, fetched, messagesTab = true, messagesCheckedAt = fetched),
                 Source("home", "Home", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-WXYZ/edit", 1, "sheet=Call%20Records", fetched, fetched),
             )
             receiverLastFetch = fetched
@@ -137,9 +166,13 @@ class Screenshots {
             askedNotificationPermission = true
             format = ExportFormat.XLSX
             sheetsUrl = "https://script.google.com/macros/s/AKfycbDemo0123456789/exec"
+            askedMessages = true
+            onboarded = true
+            phoneName = "Shop"
+            scriptVersion = 2
             lastSyncAt = System.currentTimeMillis() - 30 * 60_000
             lastSyncOk = true
-            lastSyncMessage = "16 new calls, 16 total · saved CallRecords.xlsx · Google Sheets +16"
+            lastSyncMessage = "16 new calls, 16 total · 6 new messages · saved CallRecords.xlsx · Google Sheets +16 calls, +6 messages"
         }
     }
 
@@ -158,7 +191,7 @@ class Screenshots {
         error("Timed out waiting for $what. Texts: $shown")
     }
 
-    private fun receiverVm() = ReceiverViewModel(app).also { vm -> await("demo calls") { vm.calls.isNotEmpty() } }
+    private fun receiverVm() = ReceiverViewModel(app).also { vm -> await("demo calls") { vm.calls.isNotEmpty() && vm.messages.isNotEmpty() } }
 
     private fun awaitText(text: String) = await(text) {
         rule.waitForIdle()
@@ -176,12 +209,13 @@ class Screenshots {
     }
 
     @Test fun s2_host() {
-        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG, android.Manifest.permission.READ_SMS)
+        Settings(app).syncMessages = true
         val stored = CallDatabase.get(app).count()
         val fromWorker = java.util.concurrent.Executors.newSingleThreadExecutor().submit<Int> { CallDatabase.get(app).count() }
             .get(10, java.util.concurrent.TimeUnit.SECONDS)
         check(stored == 16 && fromWorker == 16) { "Demo database has $stored calls (worker thread: $fromWorker)" }
-        rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, banner = {}) } }
+        rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, onOpenGuide = {}, banner = {}) } }
         awaitText("16 calls recorded")
         rule.onRoot().captureRoboImage(path("2-host"))
     }
@@ -231,7 +265,7 @@ class Screenshots {
         val vm = receiverVm()
         rule.setContent {
             AppTheme {
-                SettingsScreen(appVm, vm, onBack = {}, onRoleChanged = {}, onOpenPhone = {}, onAddPhone = {}, onOpenQuickTexts = {}, onOpenAbout = {})
+                SettingsScreen(appVm, vm, onBack = {}, onRoleChanged = {}, onOpenPhone = {}, onAddPhone = {}, onOpenQuickTexts = {}, onOpenAbout = {}, onOpenGuide = {})
             }
         }
         rule.waitForIdle()
@@ -291,5 +325,25 @@ class Screenshots {
         }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(path("12-expressive"))
+    }
+
+    @Test fun s13_messages() {
+        val vm = receiverVm()
+        vm.showMessages = true
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        awaitText("Reached the site")
+        rule.onRoot().captureRoboImage(path("13-messages"))
+    }
+
+    @Test fun s14_welcome() {
+        rule.setContent { AppTheme { WelcomeScreen(onStart = {}, onOpenGuide = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("14-welcome"))
+    }
+
+    @Test fun s15_setupGuide() {
+        rule.setContent { AppTheme { DocumentScreen(Document.SETUP, currentVersion = "1.6.0", onBack = {}) } }
+        awaitText("Copy script")
+        rule.onRoot().captureRoboImage(path("15-setup-guide"))
     }
 }

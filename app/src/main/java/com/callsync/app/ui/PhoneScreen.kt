@@ -41,21 +41,28 @@ import com.callsync.app.data.Source
 /** Names of the phone colours (Source.colorIndex), for the colour choice. */
 private val COLOR_NAMES = listOf("Blue", "Orange", "Purple", "Teal")
 
-/** Settings → one followed phone: its name, colour and sheet, or stop following it. */
+/**
+ * Settings → one followed phone: its name, colour and sheet, or stop following it. [phoneId] is a
+ * sheet's id, or one phone of a sheet that several phones share (then the sheet's link and removal
+ * apply to all of them).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhoneScreen(vm: ReceiverViewModel, sourceId: String, onBack: () -> Unit, onChangeLink: () -> Unit) {
-    val source = vm.source(sourceId)
+fun PhoneScreen(vm: ReceiverViewModel, phoneId: String, onBack: () -> Unit, onChangeLink: () -> Unit) {
+    val phone = vm.phone(phoneId)
+    val source = vm.sourceOfPhone(phoneId)
     var dialog by remember { mutableStateOf<String?>(null) }
     // Removed (here or by another screen): nothing left to show.
-    LaunchedEffect(source == null) { if (source == null) onBack() }
-    if (source == null) return
-    val calls = remember(vm.calls, sourceId) { vm.calls.count { it.sourceId == sourceId } }
+    LaunchedEffect(phone == null || source == null) { if (phone == null || source == null) onBack() }
+    if (phone == null || source == null) return
+    val calls = remember(vm.calls, phoneId) { vm.calls.count { it.phoneId == phoneId } }
+    val messages = remember(vm.messages, phoneId) { vm.messages.count { it.phoneId == phoneId } }
+    val sharedWith = if (source.shared) vm.phones.filter { it.sourceId == source.id && it.id != phoneId } else emptyList()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(source.label) },
+                title = { Text(phone.label) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
             )
         },
@@ -63,26 +70,28 @@ fun PhoneScreen(vm: ReceiverViewModel, sourceId: String, onBack: () -> Unit, onC
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             SettingRow(
                 title = "Name",
-                summary = source.label,
+                summary = phone.label,
                 icon = Icons.Default.Edit,
                 onClick = { dialog = "name" },
             )
             SettingRow(
                 title = "Colour",
-                summary = COLOR_NAMES.getOrElse(source.colorIndex) { "Colour ${source.colorIndex + 1}" } + " · marks this phone's calls",
+                summary = COLOR_NAMES.getOrElse(phone.colorIndex) { "Colour ${phone.colorIndex + 1}" } + " · marks this phone's calls",
                 icon = Icons.Default.Phone,
-                iconTint = sourceColor(source.colorIndex),
+                iconTint = sourceColor(phone.colorIndex),
                 onClick = { dialog = "color" },
             )
             SettingRow(
                 title = "Google Sheet link",
-                summary = updatedLabel(calls, source.lastFetch),
+                summary = updatedLabel(calls, source.lastFetch, messages) +
+                    if (sharedWith.isNotEmpty()) "\nShared with " + sharedWith.joinToString { it.label } else "",
                 icon = Icons.AutoMirrored.Filled.List,
                 onClick = onChangeLink,
             )
             SettingRow(
-                title = "Remove phone",
-                summary = "Stop following this phone and remove its downloaded calls",
+                title = if (source.shared) "Remove sheet" else "Remove phone",
+                summary = if (source.shared) "Stop following this sheet and its ${sharedWith.size + 1} phones"
+                else "Stop following this phone and remove its downloaded calls",
                 icon = Icons.Default.Delete,
                 onClick = { dialog = "remove" },
             )
@@ -93,10 +102,10 @@ fun PhoneScreen(vm: ReceiverViewModel, sourceId: String, onBack: () -> Unit, onC
         "name" -> TextDialog(
             title = "Name",
             label = "e.g. Shop or Home",
-            initial = source.label,
+            initial = phone.label,
             note = "Shown on this phone's calls and in notifications.",
             onDismiss = { dialog = null },
-            onSave = { vm.renameSource(sourceId, it); dialog = null },
+            onSave = { vm.renameSource(phoneId, it); dialog = null },
         )
         "color" -> AlertDialog(
             onDismissRequest = { dialog = null },
@@ -107,12 +116,12 @@ fun PhoneScreen(vm: ReceiverViewModel, sourceId: String, onBack: () -> Unit, onC
                         val name = COLOR_NAMES.getOrElse(i) { "Colour ${i + 1}" }
                         Column(
                             Modifier
-                                .clickable(role = Role.RadioButton) { vm.recolorSource(sourceId, i); dialog = null }
-                                .semantics { contentDescription = name; selected = i == source.colorIndex }
+                                .clickable(role = Role.RadioButton) { vm.recolorSource(phoneId, i); dialog = null }
+                                .semantics { contentDescription = name; selected = i == phone.colorIndex }
                                 .padding(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            SourceDot(source.copy(colorIndex = i), size = if (i == source.colorIndex) 36 else 28)
+                            ColorDot(i, size = if (i == phone.colorIndex) 36 else 28)
                             Text(name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
@@ -122,9 +131,14 @@ fun PhoneScreen(vm: ReceiverViewModel, sourceId: String, onBack: () -> Unit, onC
         )
         "remove" -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("Remove ${source.label}?") },
-            text = { Text("Its link and downloaded calls are removed from this phone. The Google Sheet itself isn't changed.") },
-            confirmButton = { TextButton(onClick = { dialog = null; vm.removeSource(sourceId) }) { Text("Remove") } },
+            title = { Text(if (source.shared) "Remove this sheet?" else "Remove ${phone.label}?") },
+            text = {
+                Text(
+                    (if (source.shared) "All ${sharedWith.size + 1} phones in this sheet are removed. " else "") +
+                        "Its link and downloaded calls and messages are removed from this phone. The Google Sheet itself isn't changed.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { dialog = null; vm.removeSource(source.id) }) { Text("Remove") } },
             dismissButton = { TextButton(onClick = { dialog = null }) { Text("Cancel") } },
         )
     }

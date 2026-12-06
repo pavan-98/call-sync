@@ -1,6 +1,7 @@
 package com.callsync.app.remote
 
 import android.content.Context
+import com.callsync.app.data.Phones
 import com.callsync.app.data.Settings
 import com.callsync.app.data.Source
 import java.io.File
@@ -20,8 +21,17 @@ class ReceiverRepository(context: Context) {
         migrate()
     }
 
-    /** The calls after a download; [added] are the ones that weren't in the list before (empty on a first download). */
-    class Refresh(val calls: List<RemoteCall>, val added: List<RemoteCall>, val full: Boolean)
+    /**
+     * The calls and messages after a download; [added] and [addedMessages] are the ones that weren't
+     * in the lists before (empty on a first download, so nothing old is announced).
+     */
+    class Refresh(
+        val calls: List<RemoteCall>,
+        val added: List<RemoteCall>,
+        val full: Boolean,
+        val messages: List<RemoteMessage> = emptyList(),
+        val addedMessages: List<RemoteMessage> = emptyList(),
+    )
 
     /** What happened to one phone in [refreshAll]: [refresh] on success, [error] otherwise. */
     class Outcome(val source: Source, val refresh: Refresh?, val error: Exception?)
@@ -31,8 +41,27 @@ class ReceiverRepository(context: Context) {
     /** Every phone's last downloaded calls in one list, newest first. */
     fun cached(): List<RemoteCall> = SheetTable.combine(sources.map { cached(it) })
 
+    /** Every phone's last downloaded text messages in one list, newest first. */
+    fun cachedMessages(): List<RemoteMessage> =
+        sources.flatMap { cachedMessages(it) }.sortedWith(MessageTable.NEWEST_FIRST)
+
     private fun cached(source: Source): List<RemoteCall> =
         runCatching { SheetTable.toCalls(CsvParser.parse(cacheFile(source.id).readText()), source.id) }.getOrDefault(emptyList())
+            .let { tagCalls(source, it) }
+
+    private fun cachedMessages(source: Source): List<RemoteMessage> {
+        val file = messagesFile(source.id)
+        if (!file.exists()) return emptyList()
+        return runCatching { MessageTable.toMessages(CsvParser.parse(file.readText()), source.id) }.getOrDefault(emptyList())
+            .let { tagMessages(source, it) }
+    }
+
+    /** Sets the phone each call is shown under (the sheet, or one phone of a shared sheet). */
+    private fun tagCalls(source: Source, calls: List<RemoteCall>): List<RemoteCall> =
+        if (!source.shared) calls else calls.map { it.copy(phoneId = Phones.idFor(source, source.id, it.phoneKey)) }
+
+    private fun tagMessages(source: Source, messages: List<RemoteMessage>): List<RemoteMessage> =
+        if (!source.shared) messages else messages.map { it.copy(phoneId = Phones.idFor(source, source.id, it.phoneKey)) }
 
     /**
      * Follows a new phone: downloads the sheet in [link] and, on success, adds it as [label]
@@ -40,7 +69,7 @@ class ReceiverRepository(context: Context) {
      */
     fun add(link: String, label: String): Pair<Source, Refresh> = synchronized(LOCK) {
         val sources = settings.receiverSources
-        if (sources.size >= Source.MAX) {
+        if (sources.size >= Source.MAX || Phones.of(sources).size >= Source.MAX) {
             throw IllegalStateException("You can follow up to ${Source.MAX} phones. Remove one in Settings first.")
         }
         parse(link)
@@ -83,20 +112,36 @@ class ReceiverRepository(context: Context) {
         }
     }
 
-    /** Renames phone [id] and/or changes its colour; null keeps the current value. */
-    fun update(id: String, label: String? = null, colorIndex: Int? = null) = synchronized(LOCK) {
-        val source = sources.firstOrNull { it.id == id } ?: return@synchronized
-        save(source.copy(label = label?.trim()?.ifEmpty { null } ?: source.label, colorIndex = colorIndex ?: source.colorIndex))
+    /**
+     * Renames phone [phoneId] (a sheet, or one phone of a shared sheet) and/or changes its colour;
+     * null keeps the current value.
+     */
+    fun update(phoneId: String, label: String? = null, colorIndex: Int? = null) = synchronized(LOCK) {
+        val phone = Phones.of(sources).firstOrNull { it.id == phoneId } ?: return@synchronized
+        val source = sources.firstOrNull { it.id == phone.sourceId } ?: return@synchronized
+        val newLabel = label?.trim()?.ifEmpty { null }
+        if (phone.key == null) {
+            // The sheet itself; its one phone (if known) follows, so it keeps the name if the sheet becomes shared.
+            val name = newLabel ?: source.label
+            val color = colorIndex ?: source.colorIndex
+            save(source.copy(label = name, colorIndex = color, phones = source.phones.map { it.copy(label = name, colorIndex = color) }))
+        } else {
+            save(source.copy(phones = source.phones.map {
+                if (it.key == phone.key) it.copy(label = newLabel ?: it.label, colorIndex = colorIndex ?: it.colorIndex) else it
+            }))
+        }
     }
 
-    /** Stops following phone [id]: removes its link and its downloaded calls from this phone. */
+    /** Stops following sheet [id] (with all its phones): removes its link and its downloaded calls and messages from this phone. */
     fun remove(id: String) = synchronized(LOCK) {
         cacheFile(id).delete()
+        messagesFile(id).delete()
         settings.receiverSources = settings.receiverSources.filter { it.id != id }
         if (settings.receiverDefaultSource == id) settings.receiverDefaultSource = ""
         if (settings.receiverSources.isEmpty()) {
             settings.receiverLastFetch = 0L
             settings.pendingAlerts = emptyList()
+            settings.pendingMessageAlerts = emptyList()
         }
     }
 
@@ -111,7 +156,7 @@ class ReceiverRepository(context: Context) {
         val cache = cacheFile(source.id)
         val sameSheet = source.link == link.trim() && cache.exists()
         val cachedRows = if (sameSheet) runCatching { CsvParser.parse(cache.readText()) }.getOrDefault(emptyList()) else emptyList()
-        val before = runCatching { SheetTable.toCalls(cachedRows).mapTo(HashSet()) { it.id } }.getOrDefault(emptySet())
+        val before = runCatching { SheetTable.toCalls(cachedRows).mapTo(HashSet()) { it.id + "|" + it.phoneKey } }.getOrDefault(emptySet())
 
         val now = System.currentTimeMillis()
         val fullDue = now - source.lastFullFetch > TimeUnit.HOURS.toMillis(24)
@@ -139,9 +184,70 @@ class ReceiverRepository(context: Context) {
         tmp.renameTo(cache)
         settings.receiverLastFetch = now
 
-        val added = if (before.isEmpty()) emptyList() else calls.filter { it.id !in before }
-        val saved = source.copy(link = link.trim(), tabParam = tabParam, lastFetch = now, lastFullFetch = lastFullFetch)
-        return saved to Refresh(calls, added, full)
+        var saved = source.copy(link = link.trim(), tabParam = tabParam, lastFetch = now, lastFullFetch = lastFullFetch)
+        val messageResult = downloadMessages(saved, ref, sameSheet, full, now)
+        saved = messageResult.first
+        val messages = messageResult.second
+
+        // The phones in the sheet: one, or several when phones share it.
+        val found = LinkedHashMap<String, String>()
+        (calls.asReversed().map { it.phoneKey to it.phoneName } + messages.asReversed().map { it.phoneKey to it.phoneName })
+            .forEach { (key, name) -> if (name.isNotBlank() || key !in found) found[key] = name }
+        saved = Source.withPhones(saved, found.toList(), settings.receiverSources)
+
+        val taggedCalls = tagCalls(saved, calls)
+        val taggedMessages = tagMessages(saved, messages)
+        val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { (it.id + "|" + it.phoneKey) !in before }
+        return saved to Refresh(taggedCalls, added, full, taggedMessages, messageResult.third)
+    }
+
+    /**
+     * Downloads the sheet's Messages tab for [source] and saves it; returns the source with the tab's
+     * state, the messages, and the ones that are new. Only recent days are fetched when possible. A
+     * sheet without the tab is checked again every hour (and at every full download); a problem with
+     * the messages never stops the calls from updating.
+     */
+    private fun downloadMessages(
+        source: Source,
+        ref: SheetRef,
+        sameSheet: Boolean,
+        full: Boolean,
+        now: Long,
+    ): Triple<Source, List<RemoteMessage>, List<RemoteMessage>> {
+        val file = messagesFile(source.id)
+        val cachedRows = if (sameSheet && file.exists()) runCatching { CsvParser.parse(file.readText()) }.getOrDefault(emptyList()) else emptyList()
+        val cached = runCatching { MessageTable.toMessages(cachedRows, source.id) }.getOrDefault(emptyList())
+        val recheck = now - source.messagesCheckedAt > TimeUnit.HOURS.toMillis(1)
+        if (!full && !source.messagesTab && !recheck) return Triple(source, cached, emptyList())
+
+        val csv: String? = try {
+            val recent = if (!full && source.messagesTab && cachedRows.size > 1) {
+                Incremental.plan(cachedRows)?.let { plan ->
+                    runCatching {
+                        val fetched = CsvParser.parse(SheetDownloader.fetchQuery(ref, SheetDownloader.MESSAGES_TAB_PARAM, Incremental.query(plan)))
+                        Incremental.merge(cachedRows, fetched, plan)?.let(CsvWriter::write)
+                    }.getOrNull()
+                }
+            } else null
+            recent ?: SheetDownloader.fetchMessages(ref)
+        } catch (e: Exception) {
+            return Triple(source, cached, emptyList()) // offline or Google busy: keep what we have
+        }
+
+        if (csv == null) {
+            file.delete()
+            return Triple(source.copy(messagesTab = false, messagesCheckedAt = now), emptyList(), emptyList())
+        }
+        val messages = runCatching { MessageTable.toMessages(CsvParser.parse(csv), source.id) }.getOrNull()
+            ?: return Triple(source.copy(messagesTab = false, messagesCheckedAt = now), emptyList(), emptyList())
+        dir.mkdirs()
+        val tmp = File(dir, "${source.id}.messages.tmp")
+        tmp.writeText(csv)
+        tmp.renameTo(file)
+        // Nothing is announced the first time a sheet's messages are downloaded.
+        val before = cached.mapTo(HashSet()) { it.id + "|" + it.phoneKey }
+        val added = if (!source.messagesTab || cachedRows.isEmpty()) emptyList() else messages.filter { (it.id + "|" + it.phoneKey) !in before }
+        return Triple(source.copy(messagesTab = true, messagesCheckedAt = now), messages, added)
     }
 
     /** The cached list updated with the last days from the sheet, or null to download everything instead. */
@@ -165,6 +271,8 @@ class ReceiverRepository(context: Context) {
         ?: throw IllegalArgumentException("That isn't a Google Sheets link. Copy it from Share → Copy link in Google Sheets.")
 
     private fun cacheFile(id: String) = File(dir, "$id.csv")
+
+    private fun messagesFile(id: String) = File(dir, "$id.messages.csv")
 
     /**
      * Up to version 1.4 a receiver followed one sheet, kept in receiver/calls.csv. That sheet becomes

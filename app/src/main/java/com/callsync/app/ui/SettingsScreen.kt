@@ -75,6 +75,7 @@ fun SettingsScreen(
     onAddPhone: () -> Unit,
     onOpenQuickTexts: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
@@ -92,6 +93,7 @@ fun SettingsScreen(
     var autoUpdate by remember { mutableStateOf(settings.autoUpdateCheck) }
     var alertMode by remember { mutableStateOf(settings.alertMode) }
     var checkInterval by remember { mutableStateOf(settings.checkInterval) }
+    var messageAlerts by remember { mutableStateOf(settings.messageAlerts) }
     var canNotify by remember { mutableStateOf(Alerts.canNotify(context)) }
     LifecycleResumeEffect(Unit) {
         canNotify = Alerts.canNotify(context) // the user may come back from Android's settings
@@ -124,6 +126,12 @@ fun SettingsScreen(
             )
             SettingRow("Theme", appVm.theme.label, AppIcons.Palette, onClick = { dialog = "theme" })
             SettingRow("Style", appVm.themeStyle.label, AppIcons.Palette, onClick = { dialog = "style" })
+            SettingRow(
+                title = "Google Sheets setup",
+                summary = "How to create the sheet, add or update the script, and share it",
+                icon = AppIcons.Sheet,
+                onClick = onOpenGuide,
+            )
 
             if (appVm.role == Role.RECEIVER) {
                 HorizontalDivider(Modifier.padding(top = 8.dp))
@@ -136,14 +144,16 @@ fun SettingsScreen(
                         onClick = onAddPhone,
                     )
                 }
-                receiverVm.sources.forEach { source ->
-                    val count = receiverVm.calls.count { it.sourceId == source.id }
+                receiverVm.phones.forEach { phone ->
+                    val count = receiverVm.calls.count { it.phoneId == phone.id }
+                    val messages = receiverVm.messages.count { it.phoneId == phone.id }
+                    val source = receiverVm.source(phone.sourceId)
                     SettingRow(
-                        title = source.label,
-                        summary = updatedLabel(count, source.lastFetch),
+                        title = phone.label,
+                        summary = updatedLabel(count, source?.lastFetch ?: 0L, messages) + if (source?.shared == true) " · shared sheet" else "",
                         icon = Icons.Default.Phone,
-                        iconTint = sourceColor(source.colorIndex),
-                        onClick = { onOpenPhone(source.id) },
+                        iconTint = sourceColor(phone.colorIndex),
+                        onClick = { onOpenPhone(phone.id) },
                     )
                 }
                 if (receiverVm.connected && receiverVm.canAddSource) {
@@ -154,10 +164,10 @@ fun SettingsScreen(
                         onClick = onAddPhone,
                     )
                 }
-                if (receiverVm.sources.size > 1) {
+                if (receiverVm.phones.size > 1) {
                     SettingRow(
                         title = "Open the call log on",
-                        summary = receiverVm.source(receiverVm.defaultSource)?.label ?: "All phones",
+                        summary = receiverVm.phone(receiverVm.defaultSource)?.label ?: "All phones",
                         icon = Icons.Default.Home,
                         onClick = { dialog = "defaultPhone" },
                     )
@@ -192,8 +202,37 @@ fun SettingsScreen(
                             else Actions.openNotificationSettings(context)
                         }
                     }
+                }
+                SwitchRow(
+                    title = "New-message notifications",
+                    summary = when {
+                        !messageAlerts -> "Off"
+                        !canNotify -> "On · blocked by Android"
+                        else -> "Text messages received by the host phones"
+                    },
+                    icon = AppIcons.Message,
+                    checked = messageAlerts,
+                    onChange = { on ->
+                        messageAlerts = on
+                        settings.messageAlerts = on
+                        SyncScheduler.schedule(context, replace = false)
+                        if (!on) Alerts.clearMessages(context)
+                        if (on && !canNotify && Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                )
+                if (alertMode != AlertMode.OFF || messageAlerts) {
+                    if (!canNotify && alertMode == AlertMode.OFF) {
+                        SettingRow(
+                            title = "Allow notifications",
+                            summary = "Android is blocking Call Sync's notifications. Tap to allow them.",
+                            icon = Icons.Default.Warning,
+                        ) {
+                            if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            else Actions.openNotificationSettings(context)
+                        }
+                    }
                     SettingRow(
-                        title = "Check for new calls",
+                        title = "Check for new calls and messages",
                         summary = checkInterval.label + " (in the background)",
                         icon = AppIcons.History,
                     ) { dialog = "checkInterval" }
@@ -294,7 +333,7 @@ fun SettingsScreen(
         )
         "defaultPhone" -> ChoiceDialog(
             title = "Open the call log on",
-            options = listOf<Pair<String?, String>>(null to "All phones") + receiverVm.sources.map { it.id to it.label },
+            options = listOf<Pair<String?, String>>(null to "All phones") + receiverVm.phones.map { it.id to it.label },
             selected = receiverVm.defaultSource,
             note = "You can still switch phones at the top of the call log.",
             onDismiss = { dialog = null },
@@ -339,7 +378,7 @@ fun SettingsScreen(
             },
         )
         "checkInterval" -> ChoiceDialog(
-            title = "Check for new calls",
+            title = "Check for new calls and messages",
             options = CheckInterval.entries.map { it to it.label },
             selected = checkInterval,
             note = "Each check downloads only the last few days, so it uses very little data. Android may check a little later to save battery.",

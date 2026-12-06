@@ -42,21 +42,28 @@ import com.callsync.app.data.SwipeLeftAction
 import com.callsync.app.remote.RemoteCall
 import com.callsync.app.remote.RemoteCall.Kind
 
-/** One person: totals and every call with them. */
+/** One person: totals, and every call and text message with them, newest first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit, onEditQuickTexts: () -> Unit) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val calls = remember(vm.calls, contactKey) { vm.callsWith(contactKey) }
+    val messages = remember(vm.messages, contactKey) { vm.messagesWith(contactKey) }
+    // Calls and messages in one timeline, newest first.
+    val timeline = remember(calls, messages) {
+        (calls.map { HistoryItem(it.date, it.time, call = it) } + messages.map { HistoryItem(it.date, it.time, message = it) })
+            .sortedWith(compareByDescending<HistoryItem> { it.date }.thenByDescending { it.time })
+    }
     var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
-    val latest = calls.firstOrNull()
-    val multiPhone = vm.sources.size > 1
+    val latest = calls.firstOrNull() ?: messages.firstOrNull()?.asCall()
+    val multiPhone = vm.phones.size > 1
+    val phonesById = remember(vm.phones) { vm.phones.associateBy { it.id } }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Call history") },
+                title = { Text(if (calls.isEmpty() && messages.isNotEmpty()) "Messages" else "Call history") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     if (latest != null) IconButton(onClick = { sheetCall = latest }) { Icon(Icons.Default.MoreVert, "More") }
@@ -65,11 +72,11 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
         },
     ) { padding ->
         if (latest == null) {
-            Text("No calls with this number.", Modifier.padding(padding).padding(24.dp))
+            Text("No calls or messages with this number.", Modifier.padding(padding).padding(24.dp))
             return@Scaffold
         }
-        // The newest call with a name gives the best title.
-        val named = calls.firstOrNull { it.name.isNotBlank() } ?: latest
+        // The newest call (or message) with a name gives the best title.
+        val named = calls.firstOrNull { it.name.isNotBlank() } ?: messages.firstOrNull { it.name.isNotBlank() }?.asCall() ?: latest
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -97,20 +104,42 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
                         }
                         Spacer(Modifier.height(16.dp))
                     }
-                    Stats(calls)
+                    if (calls.isNotEmpty()) Stats(calls)
+                    if (messages.isNotEmpty()) {
+                        val received = messages.count { !it.sent }
+                        Text(
+                            "${messages.size} message${if (messages.size == 1) "" else "s"} · $received received · ${messages.size - received} sent",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                     if (multiPhone) PhoneBreakdown(vm, calls)
                 }
             }
-            itemsIndexed(calls, key = { i, _ -> i }) { _, call ->
-                CallRow(
-                    call = call,
-                    swipe = settings.swipeActions,
-                    onOpenContact = null,
-                    onShowActions = { sheetCall = call },
-                    onSwipeMessage = { sheetCall = call },
-                    showDate = true,
-                    source = if (multiPhone) vm.source(call.sourceId) else null,
-                )
+            itemsIndexed(timeline, key = { i, _ -> i }) { _, item ->
+                val call = item.call
+                val message = item.message
+                if (call != null) {
+                    CallRow(
+                        call = call,
+                        swipe = settings.swipeActions,
+                        onOpenContact = null,
+                        onShowActions = { sheetCall = call },
+                        onSwipeMessage = { sheetCall = call },
+                        showDate = true,
+                        source = if (multiPhone) phonesById[call.phoneId] else null,
+                    )
+                } else if (message != null) {
+                    MessageRow(
+                        message = message,
+                        onOpenContact = null,
+                        onShowActions = { sheetCall = message.asCall() },
+                        showDate = true,
+                        source = if (multiPhone) phonesById[message.phoneId] else null,
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
             }
         }
     }
@@ -118,7 +147,7 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
     sheetCall?.let { call ->
         ActionsSheet(
             call = call,
-            callCount = calls.size,
+            callCount = maxOf(calls.size, 1),
             onDismiss = { sheetCall = null },
             onOpenHistory = null,
             onEditQuickTexts = onEditQuickTexts,
@@ -126,10 +155,18 @@ fun ContactScreen(vm: ReceiverViewModel, contactKey: String, onBack: () -> Unit,
     }
 }
 
+/** A call or a message in a person's history. */
+private class HistoryItem(
+    val date: java.time.LocalDate?,
+    val time: java.time.LocalTime?,
+    val call: RemoteCall? = null,
+    val message: com.callsync.app.remote.RemoteMessage? = null,
+)
+
 /** Calls with this person on each phone, e.g. "Shop: 5 calls · Home: 2 calls". Only when more than one phone has them. */
 @Composable
 private fun PhoneBreakdown(vm: ReceiverViewModel, calls: List<RemoteCall>) {
-    val counts = vm.sources.mapNotNull { source -> calls.count { it.sourceId == source.id }.takeIf { it > 0 }?.let { source to it } }
+    val counts = vm.phones.mapNotNull { phone -> calls.count { it.phoneId == phone.id }.takeIf { it > 0 }?.let { phone to it } }
     if (counts.size < 2) return
     Spacer(Modifier.height(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -26,7 +26,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         SyncScheduler.schedule(this, replace = false)
-        if (savedInstanceState == null) appVm.openContact = intent.getStringExtra(EXTRA_CONTACT)
+        if (savedInstanceState == null) {
+            appVm.openContact = intent.getStringExtra(EXTRA_CONTACT)
+            appVm.openMessages = intent.getBooleanExtra(EXTRA_MESSAGES, false)
+        }
         setContent { App(appVm) }
     }
 
@@ -34,11 +37,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(EXTRA_CONTACT)?.let { appVm.openContact = it }
+        if (intent.getBooleanExtra(EXTRA_MESSAGES, false)) appVm.openMessages = true
     }
 
     companion object {
         /** Contact key to open (from a missed-call notification). */
         const val EXTRA_CONTACT = "contact_key"
+        /** Opened from a notification about new text messages. */
+        const val EXTRA_MESSAGES = "messages"
     }
 }
 
@@ -57,6 +63,12 @@ private fun App(appVm: AppViewModel) {
             appVm.openContact = null
             if (appVm.role == Role.RECEIVER) nav.navigate("contact/" + Uri.encode(key)) { launchSingleTop = true }
         }
+        LaunchedEffect(appVm.openMessages) {
+            if (!appVm.openMessages) return@LaunchedEffect
+            appVm.openMessages = false
+            receiverVm.showMessages = true
+        }
+        val openGuide: () -> Unit = { nav.navigate("document/${Document.SETUP.name}") }
 
         NavHost(
             navController = nav,
@@ -69,8 +81,12 @@ private fun App(appVm: AppViewModel) {
             composable("home") {
                 AnimatedContent(appVm.role, transitionSpec = Motion.forward(), label = "role") { role ->
                     when (role) {
-                        null -> RolePickerScreen(onChoose = { appVm.changeRole(it) })
-                        Role.HOST -> HostScreen(onOpenSettings = { nav.navigate("settings") }, banner = banner)
+                        null -> if (!appVm.onboarded) {
+                            WelcomeScreen(onStart = { appVm.finishOnboarding() }, onOpenGuide = openGuide)
+                        } else {
+                            RolePickerScreen(onChoose = { appVm.changeRole(it) })
+                        }
+                        Role.HOST -> HostScreen(onOpenSettings = { nav.navigate("settings") }, onOpenGuide = openGuide, banner = banner)
                         Role.RECEIVER -> ReceiverScreen(
                             vm = receiverVm,
                             banner = banner,
@@ -87,10 +103,11 @@ private fun App(appVm: AppViewModel) {
                     receiverVm = receiverVm,
                     onBack = back,
                     onRoleChanged = { nav.popBackStack("home", inclusive = false) },
-                    onOpenPhone = { id -> nav.navigate("phone/$id") },
+                    onOpenPhone = { id -> nav.navigate("phone/" + Uri.encode(id)) },
                     onAddPhone = { nav.navigate("connect") },
                     onOpenQuickTexts = { nav.navigate("quickTexts") },
                     onOpenAbout = { nav.navigate("about") },
+                    onOpenGuide = openGuide,
                 )
             }
             // Connecting can finish after the user has gone back; then there is nothing to close.
@@ -103,7 +120,9 @@ private fun App(appVm: AppViewModel) {
             }
             composable("phone/{source}") { entry ->
                 val id = entry.arguments?.getString("source").orEmpty()
-                PhoneScreen(receiverVm, id, onBack = back, onChangeLink = { nav.navigate("connect/$id") })
+                PhoneScreen(receiverVm, id, onBack = back, onChangeLink = {
+                    receiverVm.sourceOfPhone(id)?.let { nav.navigate("connect/${it.id}") }
+                })
             }
             composable("quickTexts") { QuickTextsScreen(onBack = back) }
             composable("about") { AboutScreen(appVm, onBack = back, onOpenDocument = { nav.navigate("document/${it.name}") }) }

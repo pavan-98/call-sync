@@ -17,7 +17,8 @@ fun signingValue(env: String, prop: String): String? =
 // Screenshot tests (README images) only run with -Pscreenshots; they need Robolectric.
 val screenshots = providers.gradleProperty("screenshots").isPresent
 
-// The changelog and license are shown inside the app (About → What's new / License).
+// The changelog and license are shown inside the app (About → What's new / License), and so are the
+// Google Sheets setup guide and the script (Settings → Google Sheets setup → Copy / Share script).
 abstract class BundleDocs : DefaultTask() {
     @get:InputFiles abstract val docs: ConfigurableFileCollection
     @get:OutputDirectory abstract val output: DirectoryProperty
@@ -31,7 +32,12 @@ abstract class BundleDocs : DefaultTask() {
 }
 
 val bundleDocs = tasks.register<BundleDocs>("bundleDocs") {
-    docs.from(rootProject.file("CHANGELOG.md"), rootProject.file("LICENSE"))
+    docs.from(
+        rootProject.file("CHANGELOG.md"),
+        rootProject.file("LICENSE"),
+        rootProject.file("docs/google-sheets-setup.md"),
+        rootProject.file("apps-script/Code.gs"),
+    )
 }
 
 androidComponents {

@@ -31,6 +31,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var role by mutableStateOf(settings.role); private set
     var theme by mutableStateOf(settings.theme); private set
     var themeStyle by mutableStateOf(settings.themeStyle); private set
+    /** Whether the first-start welcome has been seen. Phones set up before it existed have a role already. */
+    var onboarded by mutableStateOf(settings.onboarded || settings.role != null); private set
 
     /** A newer release than this app, if one was found. */
     var update by mutableStateOf<ReleaseInfo?>(null); private set
@@ -38,6 +40,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Contact to open once the screens are ready (set when a notification is tapped). */
     var openContact by mutableStateOf<String?>(null)
+    /** A message notification was tapped: show the messages. */
+    var openMessages by mutableStateOf(false)
     var checking by mutableStateOf(false); private set
     /** Result of the last check, shown in Settings. */
     var checkMessage by mutableStateOf<String?>(null); private set
@@ -63,6 +67,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         role = newRole
         // Starts the daily upload on a host phone, stops it otherwise.
         SyncScheduler.schedule(getApplication(), replace = true)
+    }
+
+    fun finishOnboarding() {
+        settings.onboarded = true
+        onboarded = true
     }
 
     fun changeTheme(mode: ThemeMode) {

@@ -20,11 +20,17 @@ data class RemoteCall(
     val time: LocalTime?,
     /** The sheet's ID column, or date, time and number when there is none. */
     val id: String = "$dateText|$timeText|$number",
-    /** The phone (Source.id) whose sheet this call came from; empty outside the receiver. */
+    /** The sheet (Source.id) this call came from; empty outside the receiver. */
     val sourceId: String = "",
+    /** The sheet's Phone ID column: which host phone uploaded it, in a sheet shared by several. Empty in older sheets. */
+    val phoneKey: String = "",
+    /** The sheet's Phone column: the host's own name for itself. */
+    val phoneName: String = "",
+    /** The phone shown in the app (see [com.callsync.app.data.Phones]); set when the calls are loaded. */
+    val phoneId: String = sourceId,
 ) {
-    /** Unique across phones: two sheets can use the same IDs. */
-    val uid: String get() = "$sourceId|$id"
+    /** Unique across phones: two sheets, or two phones in one sheet, can use the same IDs. */
+    val uid: String get() = "$sourceId|$phoneKey|$id"
 
     val kind: Kind = Kind.of(type)
 
@@ -61,7 +67,7 @@ object SheetTable {
         DateTimeFormatter.ofPattern("M/d/yyyy"),
         DateTimeFormatter.ofPattern("d-M-yyyy"),
     )
-    private val TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive()
+    internal val TIME_FORMAT = DateTimeFormatterBuilder().parseCaseInsensitive()
         .appendPattern("H:mm[:ss]").toFormatter(Locale.US)
 
     /** Newest first: by date, then time. */
@@ -82,6 +88,9 @@ object SheetTable {
         val duration = col("duration")
         val durationSec = col("duration (sec)", "duration sec", "seconds")
         val id = col("id")
+        val phoneKey = col("phone id")
+        // "Phone" can also mean the number in sheets made by hand; it names the host only next to "Phone ID".
+        val phoneName = if (phoneKey >= 0) header.indexOf("phone").takeIf { it != number } ?: -1 else -1
 
         fun List<String>.at(i: Int) = if (i in indices) this[i].trim() else ""
 
@@ -103,6 +112,8 @@ object SheetTable {
                     time = runCatching { LocalTime.parse(timeText, TIME_FORMAT) }.getOrNull(),
                     id = r.at(id).ifBlank { "$dateText|$timeText|${r.at(number)}" },
                     sourceId = sourceId,
+                    phoneKey = r.at(phoneKey),
+                    phoneName = r.at(phoneName),
                 )
             }
             .sortedWith(NEWEST_FIRST)
@@ -115,7 +126,7 @@ object SheetTable {
         else -> lists.flatten().sortedWith(NEWEST_FIRST)
     }
 
-    private fun parseDate(text: String): LocalDate? =
+    internal fun parseDate(text: String): LocalDate? =
         DATE_FORMATS.firstNotNullOfOrNull { f -> runCatching { LocalDate.parse(text, f) }.getOrNull() }
 
     private fun parseDuration(text: String): Long {

@@ -3,6 +3,8 @@ package com.callsync.app.export
 import com.callsync.app.data.CallRecord
 import com.callsync.app.data.Columns
 import com.callsync.app.data.DaySummary
+import com.callsync.app.data.MessageColumns
+import com.callsync.app.data.MessageRecord
 import java.io.OutputStream
 import java.time.ZoneId
 import java.util.zip.ZipEntry
@@ -10,15 +12,26 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Writes a minimal but valid Office Open XML workbook (.xlsx) without any third-party library.
- * Sheet 1 "Calls" has every call; sheet 2 "Daily Summary" has totals per day.
+ * Sheet 1 "Calls" has every call; sheet 2 "Daily Summary" has totals per day; with messages,
+ * sheet 3 "Messages" has every text message.
  */
 object XlsxExporter {
     private const val MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     private const val REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
-    fun write(records: List<CallRecord>, out: OutputStream, zone: ZoneId = ZoneId.systemDefault()) {
+    fun write(
+        records: List<CallRecord>,
+        out: OutputStream,
+        zone: ZoneId = ZoneId.systemDefault(),
+        messages: List<MessageRecord> = emptyList(),
+    ) {
         val calls = listOf(Columns.HEADERS) + records.map { Columns.cells(it, zone) }
         val summary = listOf(DaySummary.HEADERS) + DaySummary.of(records, zone).map { it.cells() }
+        val names = buildList {
+            add("Calls")
+            add("Daily Summary")
+            if (messages.isNotEmpty()) add("Messages")
+        }
 
         val zip = ZipOutputStream(out)
         fun entry(name: String, content: String) {
@@ -26,25 +39,30 @@ object XlsxExporter {
             zip.write(content.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
-        entry("[Content_Types].xml", contentTypes())
+        entry("[Content_Types].xml", contentTypes(names.size))
         entry("_rels/.rels", rootRels())
-        entry("xl/workbook.xml", workbook(calls.size))
-        entry("xl/_rels/workbook.xml.rels", workbookRels())
+        entry("xl/workbook.xml", workbook(names, calls.size))
+        entry("xl/_rels/workbook.xml.rels", workbookRels(names.size))
         entry("xl/styles.xml", styles())
         entry("xl/worksheets/sheet1.xml", sheet(calls, listOf(12, 10, 6, 18, 18, 28, 10, 14)))
         entry("xl/worksheets/sheet2.xml", sheet(summary, listOf(12, 6, 12, 10, 10, 10, 18, 11, 15)))
+        if (messages.isNotEmpty()) {
+            val rows = listOf(MessageColumns.HEADERS) + messages.map { MessageColumns.cells(it, zone) }
+            entry("xl/worksheets/sheet3.xml", sheet(rows, listOf(12, 10, 6, 10, 18, 24, 80)))
+        }
         zip.finish()
         zip.flush()
     }
 
-    private fun contentTypes() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    private fun contentTypes(sheets: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
-<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+""" + (1..sheets).joinToString("") {
+        """<Override PartName="/xl/worksheets/sheet$it.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+"""
+    } + """<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>"""
 
     private fun rootRels() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -52,20 +70,20 @@ object XlsxExporter {
 <Relationship Id="rId1" Type="$REL_NS/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>"""
 
-    private fun workbook(callRows: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    private fun workbook(names: List<String>, callRows: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="$MAIN_NS" xmlns:r="$REL_NS">
 <sheets>
-<sheet name="Calls" sheetId="1" r:id="rId1"/>
-<sheet name="Daily Summary" sheetId="2" r:id="rId2"/>
-</sheets>
+""" + names.mapIndexed { i, name -> """<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>
+""" }.joinToString("") + """</sheets>
 <definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Calls!${'$'}A${'$'}1:${'$'}H${'$'}$callRows</definedName></definedNames>
 </workbook>"""
 
-    private fun workbookRels() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    private fun workbookRels(sheets: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
-<Relationship Id="rId1" Type="$REL_NS/worksheet" Target="worksheets/sheet1.xml"/>
-<Relationship Id="rId2" Type="$REL_NS/worksheet" Target="worksheets/sheet2.xml"/>
-<Relationship Id="rId3" Type="$REL_NS/styles" Target="styles.xml"/>
+""" + (1..sheets).joinToString("") {
+        """<Relationship Id="rId$it" Type="$REL_NS/worksheet" Target="worksheets/sheet$it.xml"/>
+"""
+    } + """<Relationship Id="rId${sheets + 1}" Type="$REL_NS/styles" Target="styles.xml"/>
 </Relationships>"""
 
     private fun styles() = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

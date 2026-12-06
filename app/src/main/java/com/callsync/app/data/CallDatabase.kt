@@ -6,11 +6,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /**
- * Local copy of every call ever seen. Android only keeps the most recent few hundred calls in
- * its own log, so this database is what lets the exported file hold the complete history.
+ * Local copy of every call (and, when turned on, every text message) ever seen. Android only keeps
+ * the most recent few hundred calls in its own log, so this database is what lets the exported
+ * file hold the complete history.
  */
 class CallDatabase private constructor(context: Context) :
-    SQLiteOpenHelper(context, "calls.db", null, 1) {
+    SQLiteOpenHelper(context, "calls.db", null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -27,9 +28,30 @@ class CallDatabase private constructor(context: Context) :
             )
             """.trimIndent()
         )
+        createMessages(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    /** Version 2 (1.6.0) added text messages; the calls are kept as they are. */
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createMessages(db)
+    }
+
+    private fun createMessages(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                mkey TEXT NOT NULL UNIQUE,
+                date INTEGER NOT NULL,
+                number TEXT NOT NULL,
+                name TEXT NOT NULL DEFAULT '',
+                type INTEGER NOT NULL,
+                body TEXT NOT NULL,
+                uploaded INTEGER NOT NULL DEFAULT 0
+            )
+            """.trimIndent()
+        )
+    }
 
     /** Inserts calls not seen before; returns how many were new. Fills in names that became known later. */
     fun insertAll(records: List<CallRecord>): Int {
@@ -85,6 +107,101 @@ class CallDatabase private constructor(context: Context) :
     fun resetUploaded() {
         writableDatabase.execSQL("UPDATE calls SET uploaded = 0")
     }
+
+    /** Marks every call and message as not uploaded (a new Google Sheets link). */
+    fun resetAllUploaded() {
+        resetUploaded()
+        writableDatabase.execSQL("UPDATE messages SET uploaded = 0")
+    }
+
+    // ---- Text messages ----
+
+    /**
+     * Inserts messages not seen before; returns how many were new. Names come from [nameFor] (the
+     * calls with the same number), and fill in names of stored messages that had none.
+     */
+    fun insertMessages(records: List<MessageRecord>, nameFor: (String) -> String = { "" }): Int {
+        var added = 0
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (r in records) {
+                val name = r.name.ifEmpty { nameFor(r.number) }
+                val values = ContentValues().apply {
+                    put("mkey", r.key)
+                    put("date", r.date)
+                    put("number", r.number)
+                    put("name", name)
+                    put("type", r.type)
+                    put("body", r.body)
+                }
+                if (db.insertWithOnConflict("messages", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
+                    added++
+                } else if (name.isNotEmpty()) {
+                    db.execSQL("UPDATE messages SET name = ? WHERE mkey = ? AND name = ''", arrayOf<Any>(name, r.key))
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return added
+    }
+
+    /** All messages, newest first. */
+    fun allMessages(): List<MessageRecord> = queryMessages(null, "date DESC", null).map { it.second }
+
+    /** Messages not yet sent to Google Sheets, oldest first. */
+    fun pendingMessages(limit: Int): List<Pair<Long, MessageRecord>> = queryMessages("uploaded = 0", "date ASC", limit)
+
+    fun markMessagesUploaded(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.chunked(500).forEach { chunk ->
+                db.execSQL("UPDATE messages SET uploaded = 1 WHERE id IN (${chunk.joinToString(",")})")
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun messageCount(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM messages", null).use {
+        if (it.moveToFirst()) it.getInt(0) else 0
+    }
+
+    fun latestMessageDate(): Long = readableDatabase.rawQuery("SELECT MAX(date) FROM messages", null).use {
+        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
+    }
+
+    /** Contact names from the calls, by [PhoneNumbers.key]; the newest call with a name wins. */
+    fun callNames(): Map<String, String> {
+        val names = HashMap<String, String>()
+        readableDatabase.rawQuery("SELECT number, name FROM calls WHERE name != '' ORDER BY date ASC", null).use { c ->
+            while (c.moveToNext()) names[com.callsync.app.contact.PhoneNumbers.key(c.getString(0))] = c.getString(1)
+        }
+        return names
+    }
+
+    private fun queryMessages(where: String?, order: String, limit: Int?): List<Pair<Long, MessageRecord>> =
+        readableDatabase.query(
+            "messages", arrayOf("id", "date", "number", "name", "type", "body"),
+            where, null, null, null, order, limit?.toString(),
+        ).use { c ->
+            val list = ArrayList<Pair<Long, MessageRecord>>(c.count)
+            while (c.moveToNext()) {
+                list += c.getLong(0) to MessageRecord(
+                    date = c.getLong(1),
+                    number = c.getString(2),
+                    name = c.getString(3),
+                    type = c.getInt(4),
+                    body = c.getString(5),
+                )
+            }
+            list
+        }
 
     fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM calls", null).use {
         if (it.moveToFirst()) it.getInt(0) else 0

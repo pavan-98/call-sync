@@ -11,6 +11,8 @@ import java.net.URLEncoder
  */
 object SheetDownloader {
     const val TAB_NAME = "Call Records"
+    const val MESSAGES_TAB_NAME = "Messages"
+    val MESSAGES_TAB_PARAM = "sheet=" + URLEncoder.encode(MESSAGES_TAB_NAME, "UTF-8").replace("+", "%20")
 
     class NotSharedException : IOException(
         "Google didn't share this sheet. In Google Sheets tap Share and set General access to \"Anyone with the link\" (Viewer)."
@@ -42,6 +44,27 @@ object SheetDownloader {
     }
 
     class FetchResult(val csv: String, val calls: List<RemoteCall>, val tabParam: String)
+
+    /**
+     * The whole Messages tab as CSV, or null if the sheet has none (older script, or messages never
+     * sent). Google answers a missing tab with the first tab instead, so the header is checked.
+     */
+    fun fetchMessages(ref: SheetRef): String? {
+        val csv = try {
+            download(ref.id, MESSAGES_TAB_PARAM)
+        } catch (e: NotSharedException) {
+            throw e
+        } catch (e: NotFoundException) {
+            throw e
+        } catch (e: java.net.UnknownHostException) {
+            throw e
+        } catch (e: java.net.SocketTimeoutException) {
+            throw e
+        } catch (e: IOException) {
+            return null // e.g. Google refusing an unknown tab name
+        }
+        return csv.takeIf { MessageTable.isMessages(CsvParser.parse(it.substringBefore('\n')).firstOrNull()) }
+    }
 
     /** Downloads only the rows a [query] selects (see [Incremental]); throws if Google rejects the query. */
     fun fetchQuery(ref: SheetRef, tabParam: String, query: String): String {

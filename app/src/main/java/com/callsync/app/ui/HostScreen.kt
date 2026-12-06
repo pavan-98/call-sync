@@ -55,7 +55,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
 import com.callsync.app.data.CallDatabase
+import com.callsync.app.data.SmsReader
+import com.callsync.app.sync.SheetsUploader
 import com.callsync.app.data.Settings
 import com.callsync.app.data.UploadInterval
 import com.callsync.app.export.ExportFormat
@@ -70,7 +76,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
+fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Composable () -> Unit) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val sync = remember { SyncManager(context) }
@@ -91,6 +97,16 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
     var showIntervalPicker by remember { mutableStateOf(false) }
     var interval by remember { mutableStateOf(settings.uploadInterval) }
     var afterCall by remember { mutableStateOf(settings.uploadAfterCall) }
+    var messageCount by remember { mutableIntStateOf(0) }
+    var syncMessages by remember { mutableStateOf(settings.syncMessages && SmsReader.hasPermission(context)) }
+    var fileMessages by remember { mutableStateOf(settings.fileIncludesMessages && SmsReader.hasPermission(context)) }
+    var phoneName by remember { mutableStateOf(settings.phoneName) }
+    var scriptVersion by remember { mutableIntStateOf(settings.scriptVersion) }
+    /** The question "Also sync text messages?", asked once after call log access is allowed. */
+    var askMessages by remember { mutableStateOf(false) }
+    /** What the SMS permission is being asked for: "sync" (the sheet) or "file". */
+    var smsPurpose by remember { mutableStateOf<String?>(null) }
+    var smsDenied by remember { mutableStateOf(false) }
 
     fun runSync() {
         if (syncing) return
@@ -98,7 +114,9 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
         scope.launch {
             val result = withContext(Dispatchers.IO) { sync.sync() }
             total = withContext(Dispatchers.IO) { CallDatabase.get(context).count() }
+            messageCount = withContext(Dispatchers.IO) { CallDatabase.get(context).messageCount() }
             status = statusText(settings)
+            scriptVersion = settings.scriptVersion
             syncing = false
             Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
         }
@@ -106,11 +124,50 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
 
     LaunchedEffect(Unit) {
         total = withContext(Dispatchers.IO) { CallDatabase.get(context).count() }
+        messageCount = withContext(Dispatchers.IO) { CallDatabase.get(context).messageCount() }
+        // Phones set up before messages existed are asked once too.
+        if (hasPermission && !settings.askedMessages) askMessages = true
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         hasPermission = granted
         if (granted) runSync()
+        if (granted && !settings.askedMessages) askMessages = true
+    }
+    val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        val granted = result[android.Manifest.permission.READ_SMS] == true || SmsReader.hasPermission(context)
+        when (smsPurpose) {
+            "sync" -> { settings.syncMessages = granted; syncMessages = granted }
+            "file" -> {
+                settings.fileIncludesMessages = granted
+                fileMessages = granted
+                if (granted) SyncManager.localFile(context)?.delete() // written again with the messages
+            }
+        }
+        smsPurpose = null
+        if (granted) {
+            SyncScheduler.schedule(context, replace = true)
+            if (hasPermission) runSync()
+        } else {
+            smsDenied = true
+        }
+    }
+
+    /** Turns messages on for the sheet ("sync") or the file ("file"), asking Android first if needed. */
+    fun enableMessages(purpose: String) {
+        if (SmsReader.hasPermission(context)) {
+            if (purpose == "sync") { settings.syncMessages = true; syncMessages = true }
+            else {
+                settings.fileIncludesMessages = true
+                fileMessages = true
+                SyncManager.localFile(context)?.delete()
+            }
+            SyncScheduler.schedule(context, replace = true)
+            if (hasPermission) runSync()
+        } else {
+            smsPurpose = purpose
+            smsLauncher.launch(SmsReader.PERMISSIONS)
+        }
     }
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -156,7 +213,10 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
             }
 
             Section("Status") {
-                Text("$total calls recorded", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "$total calls recorded" + if (syncMessages || fileMessages) " · $messageCount messages" else "",
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 Text(status, style = MaterialTheme.typography.bodySmall)
                 Text(
                     if (autoSync) "Automatic: " + SyncScheduler.describe(interval, afterCall, hour, minute).replaceFirstChar { it.lowercase() }
@@ -200,6 +260,36 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = fileMessages, role = Role.Checkbox, onValueChange = { on ->
+                            if (on) {
+                                enableMessages("file")
+                            } else {
+                                settings.fileIncludesMessages = false
+                                fileMessages = false
+                                SyncManager.localFile(context)?.delete()
+                                SyncScheduler.schedule(context, replace = true)
+                                if (hasPermission) runSync()
+                            }
+                        }),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = fileMessages, onCheckedChange = null)
+                    Column(Modifier.padding(start = 8.dp)) {
+                        Text("Include text messages")
+                        Text(
+                            when (format) {
+                                ExportFormat.XLSX -> "Adds a Messages sheet to the file."
+                                ExportFormat.CSV -> "Adds a second table with the messages below the calls."
+                                ExportFormat.PDF -> "Adds a Text messages section after the calls."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 Text("Save to folder")
                 Text(
                     folderUri?.let { folderLabel(context, it) }
@@ -213,6 +303,42 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                     if (folderUri != null) {
                         TextButton(onClick = { settings.folderUri = null; folderUri = null }) { Text("Remove") }
                     }
+                }
+            }
+
+            Section("Text messages") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sync text messages")
+                        Text(
+                            "Received and sent SMS go to the Google Sheet's Messages tab within seconds.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = syncMessages, onCheckedChange = { on ->
+                        settings.askedMessages = true
+                        if (on) {
+                            enableMessages("sync")
+                        } else {
+                            settings.syncMessages = false
+                            syncMessages = false
+                            SyncScheduler.schedule(context, replace = true)
+                        }
+                    })
+                }
+                if (syncMessages) {
+                    Text(
+                        when {
+                            settings.sheetsUrl.isEmpty() -> "Set up Google Sheets below to upload them."
+                            scriptVersion in 1 until SheetsUploader.MESSAGES_VERSION ->
+                                "Your Google Sheets script is the old version, which can't store messages. Update it (see the setup guide); your sheet and its calls are kept."
+                            else -> "Anyone with the sheet's link can read the messages, including codes sent by banks and apps."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (scriptVersion in 1 until SheetsUploader.MESSAGES_VERSION) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -263,9 +389,15 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
 
             Section("Upload to Google Sheets (optional)") {
                 Text(
-                    "Paste the web app URL of the Apps Script from the README. New calls are added to your Google Sheet at every sync.",
+                    "Paste the web app URL of the Call Sync script. New calls" + (if (syncMessages) " and messages" else "") +
+                        " are added to your Google Sheet at every sync. Several phones can use the same URL to share one sheet.",
                     style = MaterialTheme.typography.bodySmall,
                 )
+                OutlinedButton(onClick = onOpenGuide) {
+                    Icon(Icons.Default.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("How to set up Google Sheets")
+                }
                 OutlinedTextField(
                     value = sheetsUrl,
                     onValueChange = { sheetsUrl = it },
@@ -276,12 +408,81 @@ fun HostScreen(onOpenSettings: () -> Unit, banner: @Composable () -> Unit) {
                 if (sheetsUrl.trim() != settings.sheetsUrl) {
                     Button(onClick = {
                         settings.sheetsUrl = sheetsUrl
-                        scope.launch(Dispatchers.IO) { CallDatabase.get(context).resetUploaded() }
-                        if (hasPermission && sheetsUrl.isNotBlank()) runSync()
+                        settings.scriptVersion = 0 // asked again from the new script
+                        scriptVersion = 0
+                        SyncScheduler.schedule(context, replace = true)
+                        scope.launch {
+                            withContext(Dispatchers.IO) { CallDatabase.get(context).resetAllUploaded() }
+                            if (hasPermission && sheetsUrl.isNotBlank()) runSync()
+                        }
                     }) { Text("Save") }
+                }
+                if (settings.sheetsUrl.isNotEmpty()) {
+                    Text(
+                        when {
+                            scriptVersion == 0 -> "Script version: checked at the next sync."
+                            scriptVersion < SheetsUploader.MESSAGES_VERSION ->
+                                "Old script (version $scriptVersion): calls only, one phone per sheet. Update it to add messages and share the sheet."
+                            else -> "Script version $scriptVersion: calls, messages and shared sheets."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedTextField(
+                    value = phoneName,
+                    onValueChange = { phoneName = it },
+                    label = { Text("This phone's name") },
+                    supportingText = { Text("Written next to each call in the sheet, so a shared sheet shows which phone it came from.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (phoneName.trim().isNotEmpty() && phoneName.trim() != settings.phoneName) {
+                    Button(onClick = { settings.phoneName = phoneName; phoneName = settings.phoneName }) { Text("Save name") }
                 }
             }
         }
+    }
+
+    if (askMessages) {
+        AlertDialog(
+            onDismissRequest = { askMessages = false; settings.askedMessages = true },
+            icon = { Icon(AppIcons.Message, contentDescription = null) },
+            title = { Text("Also sync text messages?") },
+            text = {
+                Text(
+                    "Call Sync can also copy this phone's text messages (SMS) to your Google Sheet, so receivers see them " +
+                        "next to the calls and get notified about new ones. New messages are sent within seconds.\n\n" +
+                        "Anyone with the sheet's link can read them, including codes sent by banks and apps. You can change this " +
+                        "later under Text messages.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    askMessages = false
+                    settings.askedMessages = true
+                    enableMessages("sync")
+                }) { Text("Yes, sync messages") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askMessages = false; settings.askedMessages = true }) { Text("No, only calls") }
+            },
+        )
+    }
+
+    if (smsDenied) {
+        AlertDialog(
+            onDismissRequest = { smsDenied = false },
+            title = { Text("SMS permission needed") },
+            text = {
+                Text(
+                    "To read text messages, Call Sync needs the SMS permission. If Android doesn't ask any more, allow it in the app's " +
+                        "settings under Permissions → SMS, then turn messages on again.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { smsDenied = false; Actions.openAppSettings(context) }) { Text("Open settings") } },
+            dismissButton = { TextButton(onClick = { smsDenied = false }) { Text("Not now") } },
+        )
     }
 
     if (showIntervalPicker) {

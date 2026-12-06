@@ -53,8 +53,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.callsync.app.data.Source
+import com.callsync.app.data.Phone
 import com.callsync.app.remote.RemoteCall
+import com.callsync.app.remote.RemoteMessage
 import com.callsync.app.remote.RemoteCall.Kind
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -90,13 +91,19 @@ fun pillOr(standard: Shape): Shape = if (LocalThemeStyle.current == ThemeStyle.E
 
 /** A phone's colour dot. */
 @Composable
-fun SourceDot(source: Source, size: Int = 8) {
+fun SourceDot(source: Phone, size: Int = 8) {
     Box(Modifier.size(size.dp).clip(CircleShape).background(sourceColor(source.colorIndex)))
+}
+
+/** A colour dot by colour number (e.g. in the colour choice). */
+@Composable
+fun ColorDot(colorIndex: Int, size: Int = 8) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(sourceColor(colorIndex)))
 }
 
 /** A phone's colour dot and name, shown on calls when the receiver follows more than one phone. */
 @Composable
-fun SourceTag(source: Source) {
+fun SourceTag(source: Phone) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SourceDot(source, size = 7)
         Spacer(Modifier.width(4.dp))
@@ -149,7 +156,7 @@ fun CallRow(
     onSwipeMessage: () -> Unit,
     showDate: Boolean = false,
     /** The phone the call came from; shown when the receiver follows more than one phone. */
-    source: Source? = null,
+    source: Phone? = null,
 ) {
     val context = LocalContext.current
     SwipeToAct(
@@ -325,10 +332,111 @@ fun dayLabel(date: LocalDate?, fallback: String): String {
     }
 }
 
-fun timeLabel(context: Context, call: RemoteCall): String {
-    val t = call.time ?: return call.timeText
+fun timeLabel(context: Context, call: RemoteCall): String = timeLabel(context, call.time, call.timeText)
+
+fun timeLabel(context: Context, message: RemoteMessage): String = timeLabel(context, message.time, message.timeText)
+
+private fun timeLabel(context: Context, time: java.time.LocalTime?, fallback: String): String {
+    val t = time ?: return fallback
     val pattern = if (android.text.format.DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm a"
     return t.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}
+
+/** Day heading for messages, with that day's counts. */
+@Composable
+fun MessageDayHeader(messages: List<RemoteMessage>) {
+    val first = messages.first()
+    val received = messages.count { !it.sent }
+    val stats = buildList {
+        add("${messages.size} message${if (messages.size == 1) "" else "s"}")
+        if (received in 1 until messages.size) add("$received received")
+    }.joinToString(" · ")
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dayLabel(first.date, first.dateText),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(stats, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/**
+ * One text message: who, the text (a few lines), when and on which phone. Tap: the conversation and
+ * calls with that person ([onOpenContact]); long-press: call, reply and other actions.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MessageRow(
+    message: RemoteMessage,
+    onOpenContact: (() -> Unit)?,
+    onShowActions: () -> Unit,
+    showDate: Boolean = false,
+    source: Phone? = null,
+    maxLines: Int = 3,
+) {
+    val context = LocalContext.current
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = { onOpenContact?.invoke() ?: onShowActions() }, onLongClick = onShowActions)
+                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            MessageBadge(sent = message.sent)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        message.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (message.sent) {
+                        Text(
+                            "  · Sent",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Text(
+                    message.text.ifBlank { "(empty message)" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (source != null) SourceTag(source)
+                Text(
+                    if (showDate) dayLabel(message.date, message.dateText) + ", " + timeLabel(context, message) else timeLabel(context, message),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+    HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+}
+
+/** Icon for a message: received or sent. */
+@Composable
+fun MessageBadge(sent: Boolean) {
+    val color = if (sent) MaterialTheme.colorScheme.primary else INCOMING_GREEN
+    Box(
+        Modifier.size(BADGE_SIZE).clip(badgeShape()).background(color.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(AppIcons.Message, contentDescription = if (sent) "sent message" else "received message", tint = color, modifier = Modifier.size(24.dp))
+    }
 }
 
 fun formatTalk(sec: Long): String = when {
@@ -337,8 +445,9 @@ fun formatTalk(sec: Long): String = when {
     else -> "${sec}s"
 }
 
-fun updatedLabel(count: Int, lastFetch: Long): String {
-    val calls = String.format(Locale.getDefault(), "%,d calls", count)
+fun updatedLabel(count: Int, lastFetch: Long, messages: Int = 0): String {
+    val calls = String.format(Locale.getDefault(), "%,d calls", count) +
+        if (messages > 0) String.format(Locale.getDefault(), ", %,d messages", messages) else ""
     if (lastFetch == 0L) return calls
     val ago = DateUtils.getRelativeTimeSpanString(lastFetch, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     return "$calls · updated $ago"

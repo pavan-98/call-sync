@@ -2,6 +2,7 @@ package com.callsync.app.sync
 
 import android.content.Context
 import android.provider.CallLog
+import android.provider.Telephony
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -13,6 +14,7 @@ import androidx.work.WorkManager
 import com.callsync.app.data.AlertMode
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
+import com.callsync.app.data.SmsReader
 import com.callsync.app.data.UploadInterval
 import com.callsync.app.remote.ReceiverWorker
 import java.time.Duration
@@ -26,6 +28,8 @@ object SyncScheduler {
     private const val HOST_UPLOAD = "host-upload"
     private const val HOST_AFTER_CALL = "host-after-call"
     private const val RECEIVER_CHECK = "receiver-check"
+    private const val HOST_MESSAGES = "host-messages"
+    private const val HOST_NEW_SMS = "host-new-sms"
 
     /**
      * Schedules the work this phone's role needs and cancels the rest. With [replace] = false existing
@@ -39,9 +43,12 @@ object SyncScheduler {
         val host = settings.role == Role.HOST && settings.autoSync
         if (host) scheduleUpload(wm, settings, replace) else wm.cancelUniqueWork(HOST_UPLOAD)
         if (host && settings.uploadAfterCall) watchCallLog(context, replace) else wm.cancelUniqueWork(HOST_AFTER_CALL)
+        // Messages are sent as soon as they arrive or are sent, whenever they are turned on.
+        if (watchesMessages(context)) watchMessages(context, replace) else wm.cancelUniqueWork(HOST_MESSAGES)
 
         // The background check exists for the notifications; with them off the list updates when the app opens.
-        val receiver = settings.role == Role.RECEIVER && (settings.receiverSources.isNotEmpty() || settings.legacySheet != null) && settings.alertMode != AlertMode.OFF
+        val receiver = settings.role == Role.RECEIVER && (settings.receiverSources.isNotEmpty() || settings.legacySheet != null) &&
+            (settings.alertMode != AlertMode.OFF || settings.messageAlerts)
         if (receiver) scheduleCheck(wm, settings, replace) else wm.cancelUniqueWork(RECEIVER_CHECK)
     }
 
@@ -81,6 +88,54 @@ object SyncScheduler {
                 .build(),
         )
         .build()
+
+    /** Whether new text messages are uploaded straight away. */
+    fun watchesMessages(context: Context): Boolean {
+        val settings = Settings(context)
+        return settings.role == Role.HOST && settings.autoSync && settings.syncMessages &&
+            settings.sheetsUrl.isNotEmpty() && SmsReader.hasPermission(context)
+    }
+
+    /**
+     * Runs a sync a few seconds after the messages database changes (a message arrived or was sent).
+     * Like the call log watch, [MessageWorker] queues the next one each time it runs.
+     */
+    private fun watchMessages(context: Context, replace: Boolean) = WorkManager.getInstance(context).enqueueUniqueWork(
+        HOST_MESSAGES,
+        if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+        messagesRequest(),
+    )
+
+    fun rewatchMessages(context: Context) = WorkManager.getInstance(context)
+        .enqueueUniqueWork(HOST_MESSAGES, ExistingWorkPolicy.APPEND_OR_REPLACE, messagesRequest())
+
+    private fun messagesRequest() = OneTimeWorkRequestBuilder<MessageWorker>()
+        .setConstraints(
+            Constraints.Builder()
+                .addContentUriTrigger(Telephony.Sms.CONTENT_URI, true)
+                .addContentUriTrigger(Telephony.MmsSms.CONTENT_URI, true)
+                .setTriggerContentUpdateDelay(Duration.ofSeconds(5))
+                .setTriggerContentMaxDelay(Duration.ofSeconds(30))
+                .build(),
+        )
+        .build()
+
+    /**
+     * A message just arrived (see [SmsReceiver]): sync in a few seconds, once the messaging app has
+     * saved it. Several messages in a row lead to one sync.
+     */
+    fun syncSoon(context: Context) {
+        if (!watchesMessages(context)) return
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            HOST_NEW_SMS,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(Duration.ofSeconds(8))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
 
     private fun scheduleCheck(wm: WorkManager, settings: Settings, replace: Boolean) {
         val request = PeriodicWorkRequestBuilder<ReceiverWorker>(settings.checkInterval.minutes.toLong(), TimeUnit.MINUTES)

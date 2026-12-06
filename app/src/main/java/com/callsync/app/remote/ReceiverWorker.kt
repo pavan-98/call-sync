@@ -3,6 +3,7 @@ package com.callsync.app.remote
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.callsync.app.data.Phones
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import com.callsync.app.notify.Alerts
@@ -12,7 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-/** Receiver: checks the sheet in the background and announces new calls. */
+/** Receiver: checks the sheets in the background and announces new calls and messages. */
 class ReceiverWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val settings = Settings(applicationContext)
@@ -24,11 +25,18 @@ class ReceiverWorker(context: Context, params: WorkerParameters) : CoroutineWork
         val added = outcomes.flatMap { it.refresh?.added.orEmpty() }
         val alert = Alerts.worthAlerting(added, settings.alertMode)
         // Name the phone only when there is more than one to tell apart.
-        val labels = if (sources.size > 1) sources.associate { it.id to it.label } else emptyMap()
+        val phones = Phones.of(repo.sources)
+        val labels = if (phones.size > 1) phones.associate { it.id to it.label } else emptyMap()
         Alerts.notify(
             applicationContext, alert,
             timeText = { call -> dayLabel(call.date, call.dateText) + ", " + timeLabel(applicationContext, call) },
-            sourceLabel = { call -> labels[call.sourceId].orEmpty() },
+            sourceLabel = { call -> labels[call.phoneId].orEmpty() },
+        )
+        val addedMessages = outcomes.flatMap { it.refresh?.addedMessages.orEmpty() }
+        Alerts.notifyMessages(
+            applicationContext, Alerts.worthAlertingMessages(addedMessages, settings.messageAlerts),
+            timeText = { m -> dayLabel(m.date, m.dateText) + ", " + timeLabel(applicationContext, m.asCall()) },
+            sourceLabel = { m -> labels[m.phoneId].orEmpty() },
         )
         // No connection for any phone: try again soon. Other problems (e.g. a sheet that was
         // unshared) are shown when the app is opened.
