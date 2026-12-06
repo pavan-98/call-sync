@@ -62,7 +62,7 @@ function load(token = '') {
   };
   const context = {
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, getUi: () => ({}) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({ tryLock() { return !spreadsheet.busy; }, releaseLock() {} }) },
     ContentService: {
       MimeType: { JSON: 'json' },
       createTextOutput: (text) => ({ text, setMimeType() { return this; } }),
@@ -181,6 +181,14 @@ test('token: wrong one refused (with the version), right one accepted; doGet rep
   assert.strictEqual(ctx.spreadsheet.tabs['Call Records'], undefined);
   assert.strictEqual(post(ctx, { rows: [call('1_+91')] }, 'mango42').added, 1);
   assert.strictEqual(JSON.parse(ctx.doGet().text).version, 2);
+});
+
+test('a busy sheet answers with a JSON error, not an HTML page', () => {
+  const ctx = load();
+  ctx.spreadsheet.busy = true;
+  const r = post(ctx, { rows: [call('1_+91')] });
+  assert.deepStrictEqual([r.ok, r.error, r.version], [false, 'busy, try again', 2]);
+  assert.strictEqual(ctx.spreadsheet.tabs['Call Records'], undefined);
 });
 
 let failed = 0;

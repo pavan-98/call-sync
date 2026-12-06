@@ -156,7 +156,11 @@ class ReceiverRepository(context: Context) {
         val cache = cacheFile(source.id)
         val sameSheet = source.link == link.trim() && cache.exists()
         val cachedRows = if (sameSheet) runCatching { CsvParser.parse(cache.readText()) }.getOrDefault(emptyList()) else emptyList()
-        val before = runCatching { SheetTable.toCalls(cachedRows).mapTo(HashSet()) { it.id + "|" + it.phoneKey } }.getOrDefault(emptySet())
+        val cachedCalls = runCatching { SheetTable.toCalls(cachedRows) }.getOrDefault(emptyList())
+        val before = cachedCalls.mapTo(HashSet()) { it.id + "|" + it.phoneKey }
+        // Rows without a phone (stored by the old script). The new script gives them a phone when that
+        // phone re-sends them; they are the same calls, not new ones.
+        val unclaimed = cachedCalls.filter { it.phoneKey.isEmpty() }.mapTo(HashSet()) { it.id }
 
         val now = System.currentTimeMillis()
         val fullDue = now - source.lastFullFetch > TimeUnit.HOURS.toMillis(24)
@@ -165,6 +169,12 @@ class ReceiverRepository(context: Context) {
         var csv: String? = null
         if (!forceFull && sameSheet && !fullDue && tabParam.isNotEmpty()) {
             csv = Incremental.plan(cachedRows)?.let { plan -> recent(ref, tabParam, cachedRows, plan) }
+            // Old rows were just claimed by a phone: the older ones changed too, so read the whole sheet.
+            if (csv != null && unclaimed.isNotEmpty()) {
+                val claimed = runCatching { SheetTable.toCalls(CsvParser.parse(csv)) }.getOrDefault(emptyList())
+                    .any { it.phoneKey.isNotEmpty() && it.id in unclaimed }
+                if (claimed) csv = null
+            }
         }
         val calls: List<RemoteCall>
         val full = csv == null
@@ -197,7 +207,7 @@ class ReceiverRepository(context: Context) {
 
         val taggedCalls = tagCalls(saved, calls)
         val taggedMessages = tagMessages(saved, messages)
-        val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { (it.id + "|" + it.phoneKey) !in before }
+        val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { (it.id + "|" + it.phoneKey) !in before && it.id !in unclaimed }
         return saved to Refresh(taggedCalls, added, full, taggedMessages, messageResult.third)
     }
 

@@ -37,7 +37,10 @@ function doPost(e) {
     return reply_({ ok: false, error: 'wrong token', version: SCRIPT_VERSION });
   }
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  // Another upload is running: say so (the app retries later) instead of failing with an HTML error page.
+  if (!lock.tryLock(30000)) {
+    return reply_({ ok: false, error: 'busy, try again', version: SCRIPT_VERSION });
+  }
   try {
     const body = JSON.parse((e.postData && e.postData.contents) || '{}');
     const result = store_(body);
