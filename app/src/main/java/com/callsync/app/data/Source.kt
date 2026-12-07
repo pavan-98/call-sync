@@ -166,12 +166,14 @@ data class Source(
 
             if (groups.size == 1) {
                 val g = groups.first()
-                // A phone merged from a shared sheet keeps the name chosen for it.
+                // A phone merged from a shared sheet keeps the name and colour chosen for it.
                 val named = source.phones.filter { it.key in g.members && it.named }
                     .let { list -> list.firstOrNull { it.key == g.key } ?: list.firstOrNull() }
+                    ?.takeIf { source.shared }
+                val color = named?.colorIndex ?: source.colorIndex
                 val host = g.name.trim()
                 val (label, set) = when {
-                    named != null && source.shared -> named.label to true
+                    named != null -> named.label to true
                     source.labelSet -> source.label to true
                     host.isNotEmpty() && host.lowercase() !in taken(emptyList()) -> host to false
                     else -> source.label to false
@@ -179,7 +181,8 @@ data class Source(
                 return source.copy(
                     label = label,
                     labelSet = set,
-                    phones = listOf(SharedPhone(g.key, label, source.colorIndex, set)),
+                    colorIndex = color,
+                    phones = listOf(SharedPhone(g.key, label, color, set)),
                     merged = merged,
                 )
             }

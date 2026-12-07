@@ -129,6 +129,16 @@ class PhoneGroupsTest {
         val after = Source.withPhones(shared, groups, listOf(shared))
         assertEquals(listOf(Source.SharedPhone("pa", "Shop", 0, true), Source.SharedPhone("pb2", "Counter", 2, true)), after.phones)
         assertEquals(listOf(Source.Merged("pb", "pb2", "Galaxy")), after.mergedInto("pb2"))
+
+        // Shown as two phones before 1.6.1, really one: it keeps the name and colour chosen for it.
+        val twice = Source(
+            "d", "Phone 1", link, 0, labelSet = false,
+            phones = listOf(Source.SharedPhone("pa", "Phone 1", 0), Source.SharedPhone("pc", "Mum", 3, named = true)),
+        )
+        val one = PhoneGroups.of(rows("pa", "Galaxy", ids("c", 5), 0) + rows("pc", "Galaxy", ids("c", 5), 10)).groups
+        val merged = Source.withPhones(twice, one, listOf(twice))
+        assertFalse(merged.shared)
+        assertEquals(listOf(com.callsync.app.data.Phone("d", "d", null, "Mum", 3)), Phones.of(listOf(merged)))
     }
 
     @Test
