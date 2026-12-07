@@ -87,4 +87,44 @@ class ReceiverMigrationTest {
         assertEquals("Shop", repo.sources.single().label)
         assertEquals(2, repo.sources.single().colorIndex)
     }
+
+    @Test
+    fun aPhoneUploadingUnderTwoPhoneIdsIsShownOnce() {
+        // 1.6.0 split this sheet into two phones: rows without a Phone ID, and the same calls again after the update.
+        val settings = Settings(app)
+        settings.receiverSources = listOf(
+            com.callsync.app.data.Source(
+                "a", "Phone 1", link, 0, lastFetch = 5L, labelSet = false,
+                phones = listOf(
+                    com.callsync.app.data.Source.SharedPhone("", "Phone 1", 0),
+                    com.callsync.app.data.Source.SharedPhone("pX", "Galaxy", 1),
+                ),
+            ),
+        )
+        File(app.filesDir, "receiver").mkdirs()
+        val header = "\"Date\",\"Time\",\"Type\",\"Number\",\"Name\",\"Duration (sec)\",\"ID\",\"Phone\",\"Phone ID\"\n"
+        fun row(day: Int, id: String, phone: String, pid: String) =
+            "\"2026-12-0$day\",\"09:00:00\",\"Missed\",\"9000000001\",\"Ravi\",\"0\",\"$id\",\"$phone\",\"$pid\"\n"
+        File(app.filesDir, "receiver/a.csv").writeText(
+            header + row(1, "c1", "", "") + row(2, "c2", "", "") + row(3, "c3", "", "") +
+                row(2, "c2", "Galaxy", "pX") + row(3, "c3", "Galaxy", "pX") + row(4, "c4", "Galaxy", "pX"),
+        )
+
+        // Grouped again from the downloaded copy (as after a download): one phone, each call once.
+        val repo = ReceiverRepository(app)
+        repo.showTogether("a/pX")
+        val source = repo.sources.single()
+        assertFalse(source.shared)
+        assertEquals("Galaxy", source.label) // the host's own name, as none was typed here
+        assertEquals(listOf("c4", "c3", "c2", "c1"), repo.cached().map { it.id })
+        assertTrue(repo.cached().all { it.phoneId == "a" })
+
+        // "Show separately" brings back the rows without a Phone ID as a phone of their own, and back again.
+        repo.showSeparately("a")
+        assertEquals(2, com.callsync.app.data.Phones.of(repo.sources).size)
+        assertEquals(6, repo.cached().size)
+        repo.showTogether("a/")
+        assertEquals(1, com.callsync.app.data.Phones.of(repo.sources).size)
+        assertEquals(4, repo.cached().size)
+    }
 }

@@ -33,14 +33,43 @@ data class Source(
     val messagesTab: Boolean = false,
     /** When the Messages tab was last looked for. */
     val messagesCheckedAt: Long = 0L,
+    /**
+     * Whether [label] was chosen on this phone. If not, the sheet is shown under the name the host
+     * phone gives itself, and follows it when the host is renamed.
+     */
+    val labelSet: Boolean = true,
+    /**
+     * Phone IDs in the sheet that are another Phone ID of the same phone (an earlier install, or rows
+     * from before Phone IDs existed), with the phone they are shown as. See [PhoneGroups].
+     */
+    val merged: List<Merged> = emptyList(),
+    /** Phone IDs the user chose to see as phones of their own instead of merged ("" for rows without one). */
+    val separate: Set<String> = emptySet(),
 ) {
     /** One host phone in a sheet shared by several. [key] is its Phone ID ("" for rows that have none). */
-    data class SharedPhone(val key: String, val label: String, val colorIndex: Int) {
-        fun toJson(): JSONObject = JSONObject().put("key", key).put("label", label).put("color", colorIndex)
+    data class SharedPhone(
+        val key: String,
+        val label: String,
+        val colorIndex: Int,
+        /** Whether [label] was chosen on this phone (otherwise it follows the host's own name). */
+        val named: Boolean = false,
+    ) {
+        fun toJson(): JSONObject = JSONObject().put("key", key).put("label", label).put("color", colorIndex).put("named", named)
 
         companion object {
             fun fromJson(o: JSONObject): SharedPhone? = runCatching {
-                SharedPhone(o.getString("key"), o.getString("label"), o.optInt("color", 0))
+                SharedPhone(o.getString("key"), o.getString("label"), o.optInt("color", 0), o.optBoolean("named", false))
+            }.getOrNull()
+        }
+    }
+
+    /** Phone ID [key] is shown as the phone with Phone ID [into]; [name] is the host's name in its rows. */
+    data class Merged(val key: String, val into: String, val name: String) {
+        fun toJson(): JSONObject = JSONObject().put("key", key).put("into", into).put("name", name)
+
+        companion object {
+            fun fromJson(o: JSONObject): Merged? = runCatching {
+                Merged(o.getString("key"), o.getString("into"), o.optString("name", ""))
             }.getOrNull()
         }
     }
@@ -48,11 +77,20 @@ data class Source(
     /** Whether several host phones upload to this sheet. */
     val shared: Boolean get() = phones.size > 1
 
+    /** The Phone ID that rows with Phone ID [key] are shown under. */
+    fun canonical(key: String): String = merged.firstOrNull { it.key == key }?.into ?: key
+
+    /** The other Phone IDs shown as the phone with Phone ID [key]. */
+    fun mergedInto(key: String): List<Merged> = merged.filter { it.into == key }
+
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("label", label).put("link", link).put("color", colorIndex)
         .put("tab", tabParam).put("lastFetch", lastFetch).put("lastFullFetch", lastFullFetch)
         .put("phones", JSONArray(phones.map { it.toJson() }))
         .put("messagesTab", messagesTab).put("messagesCheckedAt", messagesCheckedAt)
+        .put("labelSet", labelSet)
+        .put("merged", JSONArray(merged.map { it.toJson() }))
+        .put("separate", JSONArray(separate.toList()))
 
     companion object {
         /** Most phones one receiver follows. */
@@ -76,8 +114,16 @@ data class Source(
                 }.orEmpty(),
                 messagesTab = o.optBoolean("messagesTab", false),
                 messagesCheckedAt = o.optLong("messagesCheckedAt", 0L),
+                // Saved before 1.6.1: names like "Phone 2" were given by the app, anything else was typed.
+                labelSet = if (o.has("labelSet")) o.optBoolean("labelSet") else !AUTO_LABEL.matches(o.getString("label")),
+                merged = o.optJSONArray("merged")?.let { a ->
+                    List(a.length()) { a.optJSONObject(it)?.let(Merged::fromJson) }.filterNotNull()
+                }.orEmpty(),
+                separate = o.optJSONArray("separate")?.let { a -> List(a.length()) { a.optString(it) }.toSet() }.orEmpty(),
             )
         }.getOrNull()
+
+        private val AUTO_LABEL = Regex("Phone \\d+")
 
         fun listToJson(sources: List<Source>): String = JSONArray(sources.map { it.toJson() }).toString()
 
@@ -103,28 +149,69 @@ data class Source(
         }
 
         /**
-         * [source] after a download that found [found] phones (Phone ID → the host's own name, in the
-         * order they appear). New phones get a name and a colour; known ones keep theirs. A sheet with
-         * one phone keeps using the sheet's name and colour. [all] is every followed sheet (for colours).
+         * [source] after a download that found the phones in [groups] (see [PhoneGroups], oldest first).
+         * Known phones keep their colour, and the name chosen on this phone; otherwise they are shown
+         * under the host's own name, which follows renames on the host. New phones get a free colour.
+         * A sheet with one phone is shown as the sheet itself, with the sheet's name and colour. [all] is
+         * every followed sheet (for names and colours already in use).
          */
-        fun withPhones(source: Source, found: List<Pair<String, String>>, all: List<Source>): Source {
-            if (found.isEmpty()) return source
-            val keys = found.map { it.first }.distinct()
-            if (keys.size == 1) {
-                // One phone: shown as the sheet itself (e.g. old rows were all claimed by the phone that sent them).
-                return source.copy(phones = listOf(SharedPhone(keys.first(), source.label, source.colorIndex)))
+        fun withPhones(source: Source, groups: List<PhoneGroups.Group>, all: List<Source>): Source {
+            if (groups.isEmpty()) return source
+            val others = all.filter { it.id != source.id }
+            fun taken(mine: List<SharedPhone>) =
+                (Phones.of(others).map { it.label } + mine.map { it.label }).mapTo(HashSet()) { it.trim().lowercase() }
+            val merged = groups.flatMap { g ->
+                (g.members - g.key).map { k -> Merged(k, g.key, g.memberNames[k].orEmpty()) }
             }
-            // Phones whose rows are gone are dropped; a sheet that just became shared keeps its name for its first phone.
-            val phones = source.phones.filter { it.key in keys }.toMutableList()
-            if (phones.isEmpty()) phones += SharedPhone(keys.first(), source.label, source.colorIndex)
-            for ((key, name) in found) {
-                if (phones.any { it.key == key }) continue
-                val others = all.filter { it.id != source.id } + source.copy(phones = phones)
-                val taken = Phones.of(others).mapTo(HashSet()) { it.label.trim().lowercase() }
-                val label = name.trim().takeIf { it.isNotEmpty() && it.lowercase() !in taken } ?: defaultLabel(others)
-                phones += SharedPhone(key, label, freeColor(others))
+
+            if (groups.size == 1) {
+                val g = groups.first()
+                // A phone merged from a shared sheet keeps the name chosen for it.
+                val named = source.phones.filter { it.key in g.members && it.named }
+                    .let { list -> list.firstOrNull { it.key == g.key } ?: list.firstOrNull() }
+                val host = g.name.trim()
+                val (label, set) = when {
+                    named != null && source.shared -> named.label to true
+                    source.labelSet -> source.label to true
+                    host.isNotEmpty() && host.lowercase() !in taken(emptyList()) -> host to false
+                    else -> source.label to false
+                }
+                return source.copy(
+                    label = label,
+                    labelSet = set,
+                    phones = listOf(SharedPhone(g.key, label, source.colorIndex, set)),
+                    merged = merged,
+                )
             }
-            return source.copy(phones = phones)
+
+            // Known phones keep their name and colour, also when shown under a newer Phone ID of the same phone.
+            val phones = mutableListOf<SharedPhone>()
+            for (g in groups) {
+                val known = source.phones.filter { it.key in g.members }
+                val pick = known.firstOrNull { it.key == g.key && it.named } ?: known.firstOrNull { it.named }
+                    ?: known.firstOrNull { it.key == g.key } ?: known.firstOrNull()
+                if (pick != null) phones += pick.copy(key = g.key)
+            }
+            // A sheet that just became shared: its first phone keeps the sheet's name and colour.
+            if (phones.isEmpty()) phones += SharedPhone(groups.first().key, source.label, source.colorIndex, source.labelSet)
+            // The host's own name, for phones not named here.
+            for (i in phones.indices) {
+                val p = phones[i]
+                if (p.named) continue
+                val host = groups.first { it.key == p.key }.name.trim()
+                if (host.isNotEmpty() && host != p.label && host.lowercase() !in taken(phones.filterIndexed { j, _ -> j != i })) {
+                    phones[i] = p.copy(label = host)
+                }
+            }
+            for (g in groups) {
+                if (phones.any { it.key == g.key }) continue
+                val context = others + source.copy(phones = phones)
+                val host = g.name.trim()
+                val label = host.takeIf { it.isNotEmpty() && it.lowercase() !in taken(phones) } ?: defaultLabel(context)
+                phones += SharedPhone(g.key, label, freeColor(context))
+            }
+            val order = groups.map { it.key }
+            return source.copy(phones = phones.sortedBy { order.indexOf(it.key) }, merged = merged)
         }
 
         /** The phone that already follows the sheet in [link], other than [exceptId]. */

@@ -130,10 +130,12 @@ This is a one-time setup. Do it on a **computer**, because the Apps Script edito
 ### 3.3 Paste it into the app
 
 1. On the host phone, under **Upload to Google Sheets (optional)**, paste the URL and tap **Save**.
-2. Under **This phone's name**, give the phone a name (e.g. *Shop*; the default is the phone's model) and tap **Save name**. It is written next to every call and message.
+2. Under **This phone's name**, give the phone a name (e.g. *Shop*; the default is the phone's model) and tap **Save name**. It is written next to every call and message, and receivers show the phone under it. You can rename it at any time; nothing else changes.
 3. The app syncs straight away. A tab called **Call Records** appears in your sheet with all calls, and a **Messages** tab once text messages are on.
 
 From then on every sync adds only the rows the sheet doesn't have yet. Each row has an **ID** and the **Phone ID** of the phone that sent it, so nothing is added twice, even if the app re-sends it. If the phone is offline, the calls are sent at the next sync.
+
+The **Phone ID** (shown under the name, with **Copy** and **Change**) stays the same when you rename the phone, reinstall Call Sync or clear its data. Moving to a **new phone**? Tap **Change** on the new phone and paste the old phone's ID from the sheet's *Phone ID* column, so receivers keep showing one phone.
 
 ### 3.4 One sheet for several phones (optional)
 
@@ -156,7 +158,7 @@ Edits to the script only take effect after **Deploy → Manage deployments → �
 Sheets made before 1.6.0 use the old script (calls only, one phone). They keep working: the app sends them calls as before, and says *"update the script to also upload messages"* when messages are on. To upgrade the **same** sheet, with the same URL and nothing lost:
 
 1. Open the sheet → **Extensions → Apps Script**, delete the old code and paste the new [`Code.gs`](apps-script/Code.gs). Set the same `TOKEN` again if you had one. **Save**.
-2. Optional: pick **setup** in the function list and click **Run**. It adds the *Phone* and *Phone ID* columns and the *Messages* tab (the next upload does this anyway). After that the sheet also has a **Call Sync → Upgrade sheet** menu.
+2. Optional: pick **setup** in the function list and click **Run**. It adds the *Phone* and *Phone ID* columns and the *Messages* tab (the next upload does this anyway). After that the sheet also has a **Call Sync → Set up / upgrade this sheet** menu.
 3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 
 On its next sync the host notices the new script and sends its calls once more; the script marks the rows it already has as that phone's instead of adding them twice. The old script is kept in the repository as [`Code-v1.gs`](apps-script/Code-v1.gs).
@@ -184,6 +186,10 @@ The app finds the **Call Records** tab by itself, even if the sheet has other (e
 ### 4.1 Follow more phones (up to 3)
 
 When several hosts share **one** sheet ([3.4](#34-one-sheet-for-several-phones-optional)), connecting that sheet is enough: the receiver finds the phones in it by itself, and each gets its own name and colour (rename or recolour them in **Settings → Phones**).
+
+**Names:** a phone is shown under the name set on the host, and follows it when the host is renamed. A name you type on the receiver (**Settings → Phones →** the phone **→ Name**) is kept instead; clear it to go back to the host's name.
+
+**One phone, shown once:** if a phone uploaded under two Phone IDs (Call Sync reinstalled before 1.6.1, a second copy of the app, or rows from before the sheet recorded phones), the receiver sees that those rows have the same calls and shows them as one phone, with each call once. The phone's page lists them under **Also includes**; tap it to **show them separately** if they really are another phone.
 
 When each host has **its own** sheet, add each one:
 
@@ -305,6 +311,7 @@ Columns are found by their header name, so you can add your own columns at the e
 | Receiver: *"Sheet not found. Check the link."* | The link is wrong or the sheet was deleted. Copy the link again. |
 | Receiver: *"That isn't a Google Sheets link"* | Paste the `docs.google.com/spreadsheets/…` link, not the `/exec` URL. |
 | Receiver: *"This sheet is already added as …"* | That sheet is already one of your phones. If several hosts share it, they are all shown from that one entry. |
+| Receiver: the same phone is shown twice | Update the receiver to 1.6.1 or later: it shows them as one. If they still show twice, the two have no calls in common (e.g. a new phone): on the new host phone tap **Change** next to *Phone ID* and paste the old phone's ID from the sheet. |
 | Receiver: no **Messages** button | The sheet has no *Messages* tab yet: update its script (3.7) and turn on **Text messages** on the host. The receiver looks for the tab again every hour, or when you tap **Sync**. |
 | Receiver: *"You can follow up to 3 phones"* | Remove a phone in **Settings → Phones** first. |
 | Receiver: one phone's calls are missing, with *"Shop: …"* above the list | Only that phone's sheet couldn't be downloaded (the message says why); the other phones are up to date. |

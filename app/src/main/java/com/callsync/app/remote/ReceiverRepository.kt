@@ -1,6 +1,7 @@
 package com.callsync.app.remote
 
 import android.content.Context
+import com.callsync.app.data.PhoneGroups
 import com.callsync.app.data.Phones
 import com.callsync.app.data.Settings
 import com.callsync.app.data.Source
@@ -56,12 +57,70 @@ class ReceiverRepository(context: Context) {
             .let { tagMessages(source, it) }
     }
 
-    /** Sets the phone each call is shown under (the sheet, or one phone of a shared sheet). */
-    private fun tagCalls(source: Source, calls: List<RemoteCall>): List<RemoteCall> =
-        if (!source.shared) calls else calls.map { it.copy(phoneId = Phones.idFor(source, source.id, it.phoneKey)) }
+    /**
+     * Sets the phone each call is shown under (the sheet, or one phone of a shared sheet). A call that
+     * one phone uploaded under two Phone IDs (see [PhoneGroups]) is in the sheet twice: it is listed once.
+     */
+    private fun tagCalls(source: Source, calls: List<RemoteCall>): List<RemoteCall> {
+        if (!source.shared && source.merged.isEmpty()) return calls
+        val seen = HashSet<String>()
+        return calls.mapNotNull { c ->
+            val key = source.canonical(c.phoneKey)
+            if (!seen.add(key + "|" + c.id)) null else c.copy(phoneKey = key, phoneId = Phones.idFor(source, source.id, key))
+        }
+    }
 
-    private fun tagMessages(source: Source, messages: List<RemoteMessage>): List<RemoteMessage> =
-        if (!source.shared) messages else messages.map { it.copy(phoneId = Phones.idFor(source, source.id, it.phoneKey)) }
+    private fun tagMessages(source: Source, messages: List<RemoteMessage>): List<RemoteMessage> {
+        if (!source.shared && source.merged.isEmpty()) return messages
+        val seen = HashSet<String>()
+        return messages.mapNotNull { m ->
+            val key = source.canonical(m.phoneKey)
+            if (!seen.add(key + "|" + m.id)) null else m.copy(phoneKey = key, phoneId = Phones.idFor(source, source.id, key))
+        }
+    }
+
+    /** [source] with the phones found in its [calls] and [messages] (as read from the sheet, not yet tagged). */
+    private fun group(source: Source, calls: List<RemoteCall>, messages: List<RemoteMessage>): Source {
+        fun order(date: java.time.LocalDate?, time: java.time.LocalTime?): Long =
+            (date?.toEpochDay() ?: -1_000_000L) * 86_400L + (time?.toSecondOfDay() ?: 0)
+        val rows = calls.map { PhoneGroups.Row(it.phoneKey, it.id, it.phoneName, order(it.date, it.time)) } +
+            messages.map { PhoneGroups.Row(it.phoneKey, it.id, it.phoneName, order(it.date, it.time)) }
+        val groups = PhoneGroups.of(rows, source.separate).groups
+        return Source.withPhones(source, groups, settings.receiverSources)
+    }
+
+    /** Groups the phones of sheet [sourceId] again from its downloaded copy (after the user split or joined phones). */
+    private fun regroup(sourceId: String) {
+        val source = sources.firstOrNull { it.id == sourceId } ?: return
+        val calls = runCatching { SheetTable.toCalls(CsvParser.parse(cacheFile(source.id).readText()), source.id) }.getOrDefault(emptyList())
+        val messages = messagesFile(source.id).takeIf { it.exists() }
+            ?.let { f -> runCatching { MessageTable.toMessages(CsvParser.parse(f.readText()), source.id) }.getOrNull() }.orEmpty()
+        if (calls.isEmpty() && messages.isEmpty()) return
+        save(group(source, calls, messages))
+    }
+
+    /**
+     * Shows the Phone IDs merged into phone [phoneId] (earlier installs, or rows without a Phone ID) as
+     * phones of their own, e.g. when they were wrongly taken for the same phone.
+     */
+    fun showSeparately(phoneId: String) = synchronized(LOCK) {
+        val phone = Phones.of(sources).firstOrNull { it.id == phoneId } ?: return@synchronized
+        val source = sources.firstOrNull { it.id == phone.sourceId } ?: return@synchronized
+        val key = phone.key ?: source.phones.singleOrNull()?.key ?: return@synchronized
+        val keys = source.mergedInto(key).map { it.key }
+        if (keys.isEmpty()) return@synchronized
+        save(source.copy(separate = source.separate + keys))
+        regroup(source.id)
+    }
+
+    /** Lets phone [phoneId], shown separately by [showSeparately], be merged again with the phone it belongs to. */
+    fun showTogether(phoneId: String) = synchronized(LOCK) {
+        val phone = Phones.of(sources).firstOrNull { it.id == phoneId } ?: return@synchronized
+        val source = sources.firstOrNull { it.id == phone.sourceId } ?: return@synchronized
+        val key = phone.key ?: return@synchronized
+        save(source.copy(separate = source.separate - key))
+        regroup(source.id)
+    }
 
     /**
      * Follows a new phone: downloads the sheet in [link] and, on success, adds it as [label]
@@ -119,17 +178,26 @@ class ReceiverRepository(context: Context) {
     fun update(phoneId: String, label: String? = null, colorIndex: Int? = null) = synchronized(LOCK) {
         val phone = Phones.of(sources).firstOrNull { it.id == phoneId } ?: return@synchronized
         val source = sources.firstOrNull { it.id == phone.sourceId } ?: return@synchronized
-        val newLabel = label?.trim()?.ifEmpty { null }
+        // An empty name goes back to the name the host phone gives itself.
+        val newLabel = label?.trim()
+        val useHost = newLabel != null && newLabel.isEmpty()
         if (phone.key == null) {
             // The sheet itself; its one phone (if known) follows, so it keeps the name if the sheet becomes shared.
-            val name = newLabel ?: source.label
+            val name = newLabel?.ifEmpty { null } ?: source.label
+            val set = if (newLabel == null) source.labelSet else !useHost
             val color = colorIndex ?: source.colorIndex
-            save(source.copy(label = name, colorIndex = color, phones = source.phones.map { it.copy(label = name, colorIndex = color) }))
+            save(source.copy(label = name, labelSet = set, colorIndex = color, phones = source.phones.map { it.copy(label = name, colorIndex = color, named = set) }))
         } else {
             save(source.copy(phones = source.phones.map {
-                if (it.key == phone.key) it.copy(label = newLabel ?: it.label, colorIndex = colorIndex ?: it.colorIndex) else it
+                if (it.key != phone.key) it
+                else it.copy(
+                    label = newLabel?.ifEmpty { null } ?: it.label,
+                    named = if (newLabel == null) it.named else !useHost,
+                    colorIndex = colorIndex ?: it.colorIndex,
+                )
             }))
         }
+        if (useHost) regroup(source.id)
     }
 
     /** Stops following sheet [id] (with all its phones): removes its link and its downloaded calls and messages from this phone. */
@@ -157,9 +225,11 @@ class ReceiverRepository(context: Context) {
         val sameSheet = source.link == link.trim() && cache.exists()
         val cachedRows = if (sameSheet) runCatching { CsvParser.parse(cache.readText()) }.getOrDefault(emptyList()) else emptyList()
         val cachedCalls = runCatching { SheetTable.toCalls(cachedRows) }.getOrDefault(emptyList())
-        val before = cachedCalls.mapTo(HashSet()) { it.id + "|" + it.phoneKey }
+        // Known by ID alone: an ID is never shared by two phones, so a call that comes back under another
+        // Phone ID (the same phone after a reinstall, or old rows given a phone) isn't a new call.
+        val before = cachedCalls.mapTo(HashSet()) { it.id }
         // Rows without a phone (stored by the old script). The new script gives them a phone when that
-        // phone re-sends them; they are the same calls, not new ones.
+        // phone re-sends them.
         val unclaimed = cachedCalls.filter { it.phoneKey.isEmpty() }.mapTo(HashSet()) { it.id }
 
         val now = System.currentTimeMillis()
@@ -200,15 +270,14 @@ class ReceiverRepository(context: Context) {
         val messages = messageResult.second
 
         // The phones in the sheet: one, or several when phones share it.
-        val found = LinkedHashMap<String, String>()
-        (calls.asReversed().map { it.phoneKey to it.phoneName } + messages.asReversed().map { it.phoneKey to it.phoneName })
-            .forEach { (key, name) -> if (name.isNotBlank() || key !in found) found[key] = name }
-        saved = Source.withPhones(saved, found.toList(), settings.receiverSources)
+        saved = group(saved, calls, messages)
 
         val taggedCalls = tagCalls(saved, calls)
         val taggedMessages = tagMessages(saved, messages)
-        val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { (it.id + "|" + it.phoneKey) !in before && it.id !in unclaimed }
-        return saved to Refresh(taggedCalls, added, full, taggedMessages, messageResult.third)
+        val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { it.id !in before }
+        val newMessages = messageResult.third.mapTo(HashSet()) { it.id }
+        val addedMessages = taggedMessages.filter { it.id in newMessages }
+        return saved to Refresh(taggedCalls, added, full, taggedMessages, addedMessages)
     }
 
     /**
@@ -255,8 +324,8 @@ class ReceiverRepository(context: Context) {
         tmp.writeText(csv)
         tmp.renameTo(file)
         // Nothing is announced the first time a sheet's messages are downloaded.
-        val before = cached.mapTo(HashSet()) { it.id + "|" + it.phoneKey }
-        val added = if (!source.messagesTab || cachedRows.isEmpty()) emptyList() else messages.filter { (it.id + "|" + it.phoneKey) !in before }
+        val before = cached.mapTo(HashSet()) { it.id }
+        val added = if (!source.messagesTab || cachedRows.isEmpty()) emptyList() else messages.filter { it.id !in before }
         return Triple(source.copy(messagesTab = true, messagesCheckedAt = now), messages, added)
     }
 

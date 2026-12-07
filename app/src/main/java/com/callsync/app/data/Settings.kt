@@ -45,7 +45,8 @@ enum class AlertMode(val label: String) {
 }
 
 class Settings(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     /** What this phone does: uploads its own calls (HOST) or shows calls from a shared sheet (RECEIVER). Null until chosen. */
     var role: Role?
@@ -237,10 +238,22 @@ class Settings(context: Context) {
         get() = prefs.getString("phone_name", null)?.trim()?.ifEmpty { null } ?: defaultPhoneName()
         set(v) = prefs.edit { putString("phone_name", v.trim()) }
 
-    /** Host: stays the same when the phone is renamed, so receivers keep its calls together. Made once. */
-    val phoneId: String
-        get() = prefs.getString("phone_id", null) ?: ("p" + java.util.UUID.randomUUID().toString().replace("-", "").take(9))
-            .also { id -> prefs.edit { putString("phone_id", id) } }
+    /**
+     * Host: written next to every row in the sheet, so receivers keep this phone's calls together. It
+     * stays the same when the phone is renamed. Made once, from Android's id for this app on this device
+     * (hashed), so it also stays the same after reinstalling the app or clearing its data. Phones that
+     * already have one keep it. Can be changed to carry on as another install of the same phone.
+     */
+    var phoneId: String
+        get() = prefs.getString("phone_id", null) ?: devicePhoneId().also { id -> prefs.edit { putString("phone_id", id) } }
+        set(v) = prefs.edit { putString("phone_id", v.trim()) }
+
+    private fun devicePhoneId(): String {
+        val androidId = runCatching {
+            android.provider.Settings.Secure.getString(appContext.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        }.getOrNull()?.trim().orEmpty()
+        return PhoneIds.fromDevice(androidId) ?: PhoneIds.random()
+    }
 
     /** Host: also read text messages and upload them to the Google Sheet. */
     var syncMessages: Boolean

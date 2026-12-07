@@ -2,6 +2,18 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.6.1]
+
+### Fixed
+- **The same phone shown twice on receivers.** After updating to 1.6.0, a phone could appear twice: once for the calls from before the update, and once for the calls after it. Receivers now see that both have the same calls and show one phone, with each call once. This also covers a phone that uploaded under a second Phone ID (Call Sync reinstalled, its data cleared, or a second copy of the app). Nothing needs changing in the sheet.
+- Calls and messages that come back under another Phone ID are no longer announced as new.
+
+### Changed
+- **Renaming a host phone shows on receivers:** a phone is shown under the name set on the host, unless you named it on the receiver. Clear a name on the receiver to go back to the host's.
+- **The Phone ID no longer changes** when Call Sync is reinstalled or its data is cleared. The host screen shows it, with **Copy**, and **Change** for carrying on as your old phone on a new one.
+- **Settings → Phones →** a phone lists what it **also includes**, with **Show separately** in case two phones were wrongly taken for one.
+- Call Sync is now free software under the **GNU GPL version 3 or later** (until 1.6.0 it was under the MIT License).
+
 ## [1.6.0]
 
 ### New

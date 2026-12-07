@@ -100,10 +100,13 @@ class MessagesTest {
 
     // ---- Receiver: phones in a shared sheet ----
 
+    private fun groups(vararg found: Pair<String, String>) =
+        found.map { (key, name) -> com.callsync.app.data.PhoneGroups.Group(key, name, setOf(key)) }
+
     @Test
     fun sheetWithOnePhoneStaysOnePhone() {
         val shop = Source("a", "Shop", link, 2)
-        val after = Source.withPhones(shop, listOf("pa" to "Galaxy"), listOf(shop))
+        val after = Source.withPhones(shop, groups("pa" to "Galaxy"), listOf(shop))
         assertFalse(after.shared)
         assertEquals(listOf(com.callsync.app.data.Phone("a", "a", null, "Shop", 2)), Phones.of(listOf(after)))
     }
@@ -113,7 +116,7 @@ class MessagesTest {
         val shop = Source("a", "Shop", link, 0)
         val other = Source("b", "Home", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-BBBB/edit", 1)
         val all = listOf(shop, other)
-        val after = Source.withPhones(shop, listOf("pa" to "Shop", "pb" to "Home", "pc" to "Office"), all)
+        val after = Source.withPhones(shop, groups("pa" to "Shop", "pb" to "Home", "pc" to "Office"), all)
         assertTrue(after.shared)
         val phones = Phones.of(listOf(after, other))
         // The first keeps the sheet's name; "Home" is taken, so the second gets a default name; colours don't repeat.
@@ -124,8 +127,8 @@ class MessagesTest {
         assertEquals("b", Phones.idFor(other, "b", "pz"))
 
         // Renamed phones keep their names on the next download; a phone whose rows are gone is dropped.
-        val renamed = after.copy(phones = after.phones.map { if (it.key == "pb") it.copy(label = "Counter") else it })
-        val again = Source.withPhones(renamed, listOf("pa" to "Shop", "pb" to "Home"), listOf(renamed, other))
+        val renamed = after.copy(phones = after.phones.map { if (it.key == "pb") it.copy(label = "Counter", named = true) else it })
+        val again = Source.withPhones(renamed, groups("pa" to "Shop", "pb" to "Home"), listOf(renamed, other))
         assertEquals(listOf("Shop", "Counter"), again.phones.map { it.label })
     }
 

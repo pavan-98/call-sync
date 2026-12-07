@@ -31,6 +31,12 @@ Paste the **same** `/exec` URL into every host phone that should use this sheet,
 
 You can also give every host phone its own sheet (repeat steps 1–3 for each). Receivers can follow up to 3 phones in all, from one sheet or several.
 
+### Renaming a phone, or moving to a new one
+
+Rename a host phone at any time under **This phone's name**: receivers follow the new name, and nothing else changes. Each host also has a **Phone ID** (shown under its name). It stays the same when the phone is renamed, when Call Sync is reinstalled, and when its data is cleared.
+
+On a **new phone**, tap **Change** next to *Phone ID* and paste the old phone's ID, copied from the sheet's *Phone ID* column. Receivers then keep showing one phone instead of two.
+
 ## 5. Connect a receiver phone
 
 1. In Google Sheets tap **Share**, set **General access** to **Anyone with the link** (Viewer) and tap **Copy link**.

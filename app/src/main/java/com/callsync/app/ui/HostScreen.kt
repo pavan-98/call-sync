@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.Role
 import com.callsync.app.data.CallDatabase
+import com.callsync.app.data.PhoneIds
 import com.callsync.app.data.SmsReader
 import com.callsync.app.sync.SheetsUploader
 import com.callsync.app.data.Settings
@@ -101,6 +102,8 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
     var syncMessages by remember { mutableStateOf(settings.syncMessages && SmsReader.hasPermission(context)) }
     var fileMessages by remember { mutableStateOf(settings.fileIncludesMessages && SmsReader.hasPermission(context)) }
     var phoneName by remember { mutableStateOf(settings.phoneName) }
+    var phoneId by remember { mutableStateOf(settings.phoneId) }
+    var changingPhoneId by remember { mutableStateOf(false) }
     var scriptVersion by remember { mutableIntStateOf(settings.scriptVersion) }
     /** The question "Also sync text messages?", asked once after call log access is allowed. */
     var askMessages by remember { mutableStateOf(false) }
@@ -440,8 +443,53 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
                 if (phoneName.trim().isNotEmpty() && phoneName.trim() != settings.phoneName) {
                     Button(onClick = { settings.phoneName = phoneName; phoneName = settings.phoneName }) { Text("Save name") }
                 }
+                if (settings.sheetsUrl.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Phone ID: $phoneId",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            context.getSystemService(android.content.ClipboardManager::class.java)
+                                ?.setPrimaryClip(android.content.ClipData.newPlainText("Phone ID", phoneId))
+                            Toast.makeText(context, "Phone ID copied", Toast.LENGTH_SHORT).show()
+                        }) { Text("Copy") }
+                        TextButton(onClick = { changingPhoneId = true }) { Text("Change") }
+                    }
+                }
             }
         }
+    }
+
+    if (changingPhoneId) {
+        TextDialog(
+            title = "Phone ID",
+            label = "Phone ID from the sheet",
+            initial = phoneId,
+            note = "Written next to every call and message, so receivers know which phone it came from. " +
+                "Change it only to carry on as a phone that is already in the sheet, e.g. after moving to a new phone: " +
+                "copy that phone's ID from the sheet's Phone ID column. Everything is then sent once more; rows the " +
+                "sheet already has are skipped.",
+            onDismiss = { changingPhoneId = false },
+            onSave = { value ->
+                val id = value.trim()
+                when {
+                    id == phoneId -> changingPhoneId = false
+                    !PhoneIds.isValid(id) -> Toast.makeText(context, "Use letters, digits, - or _ (2 to 40)", Toast.LENGTH_LONG).show()
+                    else -> {
+                        changingPhoneId = false
+                        settings.phoneId = id
+                        phoneId = id
+                        scope.launch {
+                            withContext(Dispatchers.IO) { CallDatabase.get(context).resetAllUploaded() }
+                            if (hasPermission) runSync()
+                        }
+                    }
+                }
+            },
+        )
     }
 
     if (askMessages) {

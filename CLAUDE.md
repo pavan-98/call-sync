@@ -56,3 +56,20 @@ Tick an item (`[x]`) once it is done and tested.
 - [x] Unit tests (parsing old/new sheets, exports with messages, message keys, uploader versions)
 - [x] README, CHANGELOG 1.6.0, setup guide
 - [x] Build passes, tests pass
+
+## 1.6.1: one phone shown once — to-do
+
+### Receiver
+- [x] `PhoneGroups`: Phone IDs sharing call/message IDs (at least 3, or all of a small phone's rows) are one phone, shown under its newest Phone ID
+- [x] Rows without a Phone ID join the phone that has been in the sheet the longest (never a phone of their own when phones with an ID exist)
+- [x] Duplicated rows listed once; new calls and messages recognised by ID alone (no re-announcing)
+- [x] Settings → Phones → phone: "Also includes" with Show separately / Show together
+- [x] Host names follow host renames unless named on the receiver (`Source.labelSet`, `SharedPhone.named`; old "Phone N" labels count as not named)
+
+### Host
+- [x] Phone ID made from the hashed Android ID for new installs (same after reinstall / clear data); existing IDs kept
+- [x] Phone ID shown with Copy and Change (re-sends everything once)
+
+### Release
+- [x] Unit tests (`PhoneGroupsTest`, repository test in `ReceiverMigrationTest`), README, setup guide, CHANGELOG 1.6.1
+

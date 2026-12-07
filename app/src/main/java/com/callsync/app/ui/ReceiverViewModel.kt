@@ -135,6 +135,24 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Shows the Phone IDs merged into phone [id] as phones of their own. */
+    fun showSeparately(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.showSeparately(id) }
+            reloadSources()
+            reloadLists()
+        }
+    }
+
+    /** Lets phone [id], shown separately, be merged again with the phone it belongs to. */
+    fun showTogether(id: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { repo.showTogether(id) }
+            reloadSources()
+            reloadLists()
+        }
+    }
+
     fun recolorSource(id: String, colorIndex: Int) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { repo.update(id, colorIndex = colorIndex) }
