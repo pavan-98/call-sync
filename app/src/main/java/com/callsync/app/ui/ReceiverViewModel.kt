@@ -11,6 +11,7 @@ import com.callsync.app.data.Phone
 import com.callsync.app.data.Phones
 import com.callsync.app.data.Settings
 import com.callsync.app.data.Source
+import com.callsync.app.diag.AppLog
 import com.callsync.app.notify.Alerts
 import com.callsync.app.remote.ReceiverRepository
 import com.callsync.app.remote.RemoteCall
@@ -115,6 +116,7 @@ class ReceiverViewModel(app: Application) : AndroidViewModel(app) {
                 SyncScheduler.schedule(getApplication(), replace = true)
                 onSuccess()
             } catch (e: Exception) {
+                AppLog.e(AppLog.RECEIVER, "Couldn't connect to a sheet", e)
                 error = friendly(e)
             } finally {
                 loading = false

@@ -256,6 +256,7 @@ Open **⚙️ Settings** from the top of the main screen.
 | **Google Sheets setup** | The step-by-step guide, with buttons to copy or share the script. |
 | **Check for updates automatically** | Look for a new version when the app opens. |
 | **Check for updates now** | Look right away. |
+| **Save diagnostic log** | Checks this phone and saves a log to **Downloads** to share when calls don't arrive ([more](#diagnostic-log)). |
 
 The host's own options (format, folder, how often it updates, text messages, Google Sheets URL, phone name) stay on its main screen.
 
@@ -323,6 +324,27 @@ Columns are found by their header name, so you can add your own columns at the e
 | Update: *"Allow Call Sync to install updates…"* | Allow **Install unknown apps** for Call Sync on the screen that opens, go back and tap **Update** again. |
 | Update: *"Couldn't check for updates"* | No internet, or GitHub is busy. Try again later. |
 | *"App not installed"* when updating | The installed app was signed with a different key (e.g. an early test build). Uninstall it once, then install the release. |
+| Everything looks fine, but calls or messages don't arrive | Save a [diagnostic log](#diagnostic-log) on the host **and** on the receiver. |
+
+### Diagnostic log
+
+For when the host says it is syncing, no error shows, and still nothing arrives on the receiver.
+
+1. On the **host**, open **⚙️ Settings → Save diagnostic log**. Call Sync checks the connection and saves `CallSync-log-host-….txt` to **Downloads**. (Android 8 and 9 ask for storage access first.)
+2. Do the same on the **receiver** (`CallSync-log-receiver-….txt`).
+3. Tap **Share**, or send both files from Downloads.
+
+The file starts with **What looks wrong**, which is also shown on the screen. It finds, for example:
+
+- no script URL on the host, a wrong one, or a script that doesn't answer;
+- calls still waiting to be uploaded, or fewer rows in the sheet than the host has uploaded;
+- Android holding back or restricting the background work;
+- a call dated in the future (the clock was wrong once), which makes host and receiver skip today's calls;
+- calls that are in the sheet but didn't reach the receiver.
+
+To check that both phones use the **same sheet**, compare the code after *sheet* in the two logs (e.g. `#1a2b3c4d`). The host's log only has it with the current script ([3.7](#37-updating-a-sheet-made-with-an-older-version)).
+
+After that come the state of the phone and the log itself: every sync, upload, download, background run and crash. The newest 1–2 MB are kept inside the app. Phone numbers, names, message texts, links and tokens are left out, and nothing is sent unless you share the file.
 
 ---
 
@@ -332,7 +354,8 @@ Columns are found by their header name, so you can add your own columns at the e
 - **The sheet's share link is like a password.** Anyone who has it can see every number and name in the sheet, and every text message (including one-time codes from banks and apps) if messages are on. Only share it with people you trust. To revoke access, change *General access* back to **Restricted** (receivers then stop updating) or make a new sheet.
 - **The script URL** lets anyone who has it add rows. Use a [token](#35-optional-protect-the-sheet-with-a-token) if that matters to you.
 - **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
-- **Permissions:** hosts need *call logs*, and *SMS* (read and receive) only if you turn on text messages or include them in the file. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. Nothing else.
+- **The diagnostic log** stays on the phone until you save and share it, and leaves out numbers, names, message texts and links. It does include the phone's model, Android version, Phone ID, and the times and counts of calls.
+- **Permissions:** hosts need *call logs*, and *SMS* (read and receive) only if you turn on text messages or include them in the file. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. On Android 8 and 9, saving the diagnostic log to Downloads needs *storage*. Nothing else.
 - **Network:** besides your Google Sheet, the only connection is the update check to GitHub (`api.github.com`), which sends nothing about you or your calls. Turn it off in Settings if you like.
 
 ---
@@ -470,6 +493,7 @@ To check the receiver against a real sheet (keep real links out of the code):
 | `…/remote/` | Receiver: share-link parsing, sheet download (full or last few days), CSV parsing, offline copy, background check |
 | `…/notify/` | Receiver: new-call notifications |
 | `…/contact/` | Phone number matching and WhatsApp number formatting |
+| `…/diag/` | The diagnostic log: writing it, the checks for what looks wrong, saving it to Downloads |
 | `…/update/` | Update check and download from GitHub releases |
 | `…/ui/` | Screens (Jetpack Compose): welcome, role picker, host, receiver call log, contact history, actions sheet, settings, quick texts, about |
 | `app/src/screenshotTest/` | Renders the README screenshots with demo data |

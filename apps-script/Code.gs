@@ -48,13 +48,15 @@ function doPost(e) {
   try {
     const body = JSON.parse((e.postData && e.postData.contents) || '{}');
     const result = store_(body);
-    return reply_({
+    const answer = {
       ok: true,
       added: result.calls + result.messages,
       addedCalls: result.calls,
       addedMessages: result.messages,
       version: SCRIPT_VERSION,
-    });
+    };
+    describeSheet_(answer);
+    return reply_(answer);
   } catch (err) {
     return reply_({ ok: false, error: String(err), version: SCRIPT_VERSION });
   } finally {
@@ -90,6 +92,32 @@ function setup() {
     // No sheet open (run from the editor): the log is enough.
   }
   Logger.log(text);
+}
+
+/**
+ * Adds to a reply which sheet was written to and how many rows it has, for the app's diagnostic log.
+ * The sheet is given as a code made from its ID, never as its link. The rows are stored by now, so a
+ * problem here must not make the upload look failed.
+ */
+function describeSheet_(answer) {
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const count = function (name) {
+      const sheet = ss.getSheetByName(name);
+      return sheet ? Math.max(sheet.getLastRow() - 1, 0) : 0;
+    };
+    answer.callRows = count(CALLS_TAB);
+    answer.messageRows = count(MESSAGES_TAB);
+    answer.sheet = sheetTag_(ss.getId());
+  } catch (err) {
+    // The app logs that the script didn't say.
+  }
+}
+
+/** The same code as SheetTag in the app: the start of the SHA-256 of the sheet's ID. */
+function sheetTag_(id) {
+  const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'call-sync sheet:' + id, Utilities.Charset.UTF_8);
+  return '#' + bytes.slice(0, 4).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
 }
 
 /** Stores the rows of one upload; returns how many calls and messages were new. */

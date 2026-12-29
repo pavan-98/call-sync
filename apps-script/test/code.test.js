@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
+const crypto = require('crypto');
 
 function fakeSheet(name) {
   const cells = []; // rows of values
@@ -59,6 +60,7 @@ function load(token = '') {
     getSheetByName: (n) => tabs[n] || null,
     insertSheet: (n) => (tabs[n] = fakeSheet(n)),
     toast: () => {},
+    getId: () => '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789',
   };
   const context = {
     SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet, getUi: () => ({}) },
@@ -68,6 +70,12 @@ function load(token = '') {
       createTextOutput: (text) => ({ text, setMimeType() { return this; } }),
     },
     Logger: { log() {} },
+    Utilities: {
+      DigestAlgorithm: { SHA_256: 'sha256' },
+      Charset: { UTF_8: 'utf8' },
+      // Like Apps Script, which returns signed bytes.
+      computeDigest: (algorithm, text, charset) => Array.from(new Int8Array(crypto.createHash(algorithm).update(text, charset).digest())),
+    },
   };
   vm.createContext(context);
   const source = fs.readFileSync(path.join(__dirname, '..', 'Code.gs'), 'utf8');
@@ -189,6 +197,24 @@ test('a busy sheet answers with a JSON error, not an HTML page', () => {
   const r = post(ctx, { rows: [call('1_+91')] });
   assert.deepStrictEqual([r.ok, r.error, r.version], [false, 'busy, try again', 2]);
   assert.strictEqual(ctx.spreadsheet.tabs['Call Records'], undefined);
+});
+
+test('the reply says which sheet was written to and how many rows it has', () => {
+  const ctx = load();
+  const r = post(ctx, { phone: 'Shop', phoneId: 'pA', rows: [call('1_+91'), call('2_+91'), { kind: 'message', id: 'm1', Message: 'x' }] });
+  assert.deepStrictEqual([r.callRows, r.messageRows], [2, 1]);
+  assert.strictEqual(r.sheet, '#c8811a56'); // the same code as in DiagnosticsTest.kt
+  assert.ok(!JSON.stringify(r).includes('1AbCdEf'));
+  // Uploading them again adds nothing; the rows are still counted.
+  const again = post(ctx, { phone: 'Shop', phoneId: 'pA', rows: [call('1_+91')] });
+  assert.deepStrictEqual([again.added, again.callRows], [0, 2]);
+});
+
+test('an upload that was stored is never reported as failed because of the sheet details', () => {
+  const ctx = load();
+  ctx.spreadsheet.getId = () => { throw new Error('no access'); };
+  const r = post(ctx, { rows: [call('1_+91')] });
+  assert.deepStrictEqual([r.ok, r.added, r.sheet], [true, 1, undefined]);
 });
 
 let failed = 0;

@@ -1,9 +1,15 @@
 package com.callsync.app.remote
 
+import com.callsync.app.data.Columns
+import com.callsync.app.data.MessageColumns
+import com.callsync.app.diag.AppLog
+import com.callsync.app.diag.Redact
+import com.callsync.app.diag.SheetTag
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 
 /**
  * Downloads a Google Sheet tab as CSV through Google's public "gviz" endpoint, which works without
@@ -38,6 +44,7 @@ object SheetDownloader {
                 return FetchResult(csv, SheetTable.toCalls(CsvParser.parse(csv)), tab)
             } catch (e: SheetTable.MissingColumnsException) {
                 lastError = e // empty or different tab: try the next one
+                AppLog.w(AppLog.RECEIVER, "Sheet ${SheetTag.of(ref.id)}: \"${tab.ifEmpty { "first tab" }}\" has no Number column (first row: ${headerOf(csv)})")
             }
         }
         throw lastError ?: SheetTable.MissingColumnsException()
@@ -61,15 +68,25 @@ object SheetDownloader {
         } catch (e: java.net.SocketTimeoutException) {
             throw e
         } catch (e: IOException) {
+            AppLog.w(AppLog.RECEIVER, "Sheet ${SheetTag.of(ref.id)}: the Messages tab couldn't be read, so it counts as missing", e)
             return null // e.g. Google refusing an unknown tab name
         }
         return csv.takeIf { MessageTable.isMessages(CsvParser.parse(it.substringBefore('\n')).firstOrNull()) }
     }
 
+    /** The column names for the log. Only names Call Sync knows: another tab's first row could hold anything. */
+    private fun headerOf(csv: String): String = CsvParser.parse(csv.substringBefore('\n')).firstOrNull().orEmpty()
+        .joinToString(", ") { h -> if (h.trim().lowercase(Locale.ROOT) in KNOWN_HEADERS) h.trim() else "?" }.ifEmpty { "empty" }
+
+    private val KNOWN_HEADERS = (Columns.HEADERS + MessageColumns.HEADERS + listOf("ID", "Phone", "Phone ID")).map { it.lowercase(Locale.ROOT) }.toSet()
+
     /** Downloads only the rows a [query] selects (see [Incremental]); throws if Google rejects the query. */
     fun fetchQuery(ref: SheetRef, tabParam: String, query: String): String {
         val csv = download(ref.id, tabParam, "tq=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
-        if (Incremental.isError(csv)) throw IOException("Google Sheets couldn't run the query")
+        if (Incremental.isError(csv)) {
+            AppLog.w(AppLog.NETWORK, "Google rejected the query for recent rows: ${Redact.page(csv)}")
+            throw IOException("Google Sheets couldn't run the query")
+        }
         return csv
     }
 
@@ -83,16 +100,31 @@ object SheetDownloader {
             instanceFollowRedirects = false
             setRequestProperty("Cache-Control", "no-cache")
         }
+        val started = System.currentTimeMillis()
         try {
             val code = conn.responseCode
             val type = conn.contentType.orEmpty()
+            if (code !in 200..299 || !type.startsWith("text/csv")) {
+                val sentTo = conn.getHeaderField("Location")?.let { runCatching { URL(it).host }.getOrNull() }
+                AppLog.e(
+                    AppLog.NETWORK,
+                    "Download of sheet ${SheetTag.of(id)} ($tabParam) refused: HTTP $code, ${type.ifEmpty { "no content type" }}" +
+                        if (sentTo != null) ", sent to $sentTo" else "",
+                )
+            }
             when {
                 code == 404 -> throw NotFoundException()
                 code in 300..399 || code == 401 || code == 403 -> throw NotSharedException()
                 code !in 200..299 -> throw IOException("Google Sheets returned HTTP $code")
                 !type.startsWith("text/csv") -> throw NotSharedException()
             }
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val text = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            AppLog.i(
+                AppLog.NETWORK,
+                "Downloaded sheet ${SheetTag.of(id)} (${tabParam.ifEmpty { "first tab" }}${if (extra.isEmpty()) "" else ", recent days"}): " +
+                    "${text.length} characters, ${System.currentTimeMillis() - started} ms",
+            )
+            return text
         } finally {
             conn.disconnect()
         }

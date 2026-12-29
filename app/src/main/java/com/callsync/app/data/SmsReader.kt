@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Telephony
 import androidx.core.content.ContextCompat
+import com.callsync.app.diag.AppLog
 
 /** Host: reads text messages (received and sent SMS) from the phone. */
 object SmsReader {
@@ -26,7 +27,7 @@ object SmsReader {
                 arrayOf(sinceMillis.toString(), MessageTypes.RECEIVED.toString(), MessageTypes.SENT.toString()),
                 "${Telephony.Sms.DATE} ASC",
             )
-        }.getOrNull() ?: return emptyList()
+        }.onFailure { AppLog.w(AppLog.HOST, "Couldn't read the text messages", it) }.getOrNull() ?: return emptyList()
 
         return cursor.use { c ->
             val list = ArrayList<MessageRecord>(c.count)

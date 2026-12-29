@@ -13,12 +13,16 @@ import com.callsync.app.data.CallRecord
 import com.callsync.app.data.MessageRecord
 import com.callsync.app.data.SmsReader
 import com.callsync.app.data.Settings
+import com.callsync.app.diag.AppLog
 import com.callsync.app.export.CsvExporter
 import com.callsync.app.export.ExportFormat
 import com.callsync.app.export.PdfExporter
 import com.callsync.app.export.XlsxExporter
 import java.io.File
 import java.io.IOException
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 /**
@@ -38,9 +42,19 @@ class SyncManager(context: Context) {
     fun hasPermission(): Boolean =
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED
 
-    /** One sync at a time across the app (the regular upload, the after-call upload and "Sync now"). */
-    fun sync(): Result = synchronized(LOCK) {
-        val result = runCatching { doSync() }.getOrElse { Result(false, "Sync failed: ${it.message ?: it.javaClass.simpleName}") }
+    /**
+     * One sync at a time across the app (the regular upload, the after-call upload and "Sync now").
+     * [reason] is what started it, for the log.
+     */
+    fun sync(reason: String): Result = synchronized(LOCK) {
+        val started = System.currentTimeMillis()
+        AppLog.i(AppLog.HOST, "Sync started ($reason)")
+        val result = runCatching { doSync() }.getOrElse {
+            AppLog.e(AppLog.HOST, "Sync stopped by an error", it)
+            Result(false, "Sync failed: ${it.message ?: it.javaClass.simpleName}")
+        }
+        val summary = "Sync finished in ${System.currentTimeMillis() - started} ms, shown as: ${result.message}"
+        if (result.ok) AppLog.i(AppLog.HOST, summary) else AppLog.w(AppLog.HOST, summary)
         settings.lastSyncAt = System.currentTimeMillis()
         settings.lastSyncOk = result.ok
         settings.lastSyncMessage = result.message
@@ -52,8 +66,18 @@ class SyncManager(context: Context) {
 
         // Re-read a 2-day overlap so nothing is missed; duplicates are ignored by the database.
         val since = (db.latestDate() - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L)
-        val added = db.insertAll(CallLogReader.readSince(ctx, since))
+        val newestStored = db.latestDate()
+        val read = CallLogReader.readSince(ctx, since)
+        val added = db.insertAll(read)
         val total = db.count()
+        AppLog.i(
+            AppLog.HOST,
+            "Call log read from ${time(since)}: ${read.size} calls, newest ${time(read.maxOfOrNull { it.date })}, $added new. " +
+                "Stored: $total, newest before this sync ${time(newestStored)}, ${db.pendingCount()} waiting to be uploaded",
+        )
+        if (since > System.currentTimeMillis()) {
+            AppLog.w(AppLog.HOST, "The newest stored call is dated in the future, so today's calls are not read from the call log")
+        }
         val parts = mutableListOf("$added new call${if (added == 1) "" else "s"}, $total total")
         var ok = true
         var retryable = false
@@ -64,7 +88,16 @@ class SyncManager(context: Context) {
         if (readMessages) {
             val messagesSince = (db.latestMessageDate() - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L)
             val names = db.callNames()
-            addedMessages = db.insertMessages(SmsReader.readSince(ctx, messagesSince)) { number -> names[PhoneNumbers.key(number)].orEmpty() }
+            val readSms = SmsReader.readSince(ctx, messagesSince)
+            addedMessages = db.insertMessages(readSms) { number -> names[PhoneNumbers.key(number)].orEmpty() }
+            AppLog.i(
+                AppLog.HOST,
+                "Messages read from ${time(messagesSince)}: ${readSms.size}, newest ${time(readSms.maxOfOrNull { it.date })}, " +
+                    "$addedMessages new, ${db.pendingMessageCount()} waiting to be uploaded",
+            )
+            if (messagesSince > System.currentTimeMillis()) {
+                AppLog.w(AppLog.HOST, "The newest stored message is dated in the future, so today's messages are not read")
+            }
             parts += "$addedMessages new message${if (addedMessages == 1) "" else "s"}"
         } else if (settings.wantsMessages) {
             ok = false
@@ -87,6 +120,7 @@ class SyncManager(context: Context) {
                 copyToFolder(Uri.parse(folder), local)
                 parts += "saved ${local.name}"
             } catch (e: Exception) {
+                AppLog.w(AppLog.HOST, "Couldn't save the file to the chosen folder", e)
                 ok = false
                 settings.documentUri = null // look the file up again next time
                 parts += "could not save to folder (${e.message}) — choose the folder again"
@@ -97,10 +131,13 @@ class SyncManager(context: Context) {
             try {
                 parts += upload(readMessages && settings.syncMessages)
             } catch (e: Exception) {
+                AppLog.e(AppLog.HOST, "Upload to Google Sheets failed, ${db.pendingCount()} calls and ${db.pendingMessageCount()} messages still waiting", e)
                 ok = false
                 retryable = true
                 parts += "Google Sheets upload failed (${e.message}); will retry"
             }
+        } else {
+            AppLog.w(AppLog.HOST, "No Google Sheets URL is set: nothing was uploaded, so receivers get nothing")
         }
         return Result(ok, parts.joinToString(" · ").replaceFirstChar { it.uppercase() }, retryable)
     }
@@ -119,12 +156,15 @@ class SyncManager(context: Context) {
         // then while it is the old script (it may have been updated in the meantime).
         val stale = System.currentTimeMillis() - settings.scriptCheckedAt > TimeUnit.HOURS.toMillis(6)
         if (settings.scriptVersion == 0 || (settings.scriptVersion < SheetsUploader.MESSAGES_VERSION && stale)) {
-            noteVersion(SheetsUploader.probe(url, phone).version)
+            val reply = SheetsUploader.probe(url, phone)
+            AppLog.i(AppLog.HOST, "Asked the script for its version: ${reply.describe()}")
+            noteVersion(reply.version)
         }
         while (true) {
             val batch = db.pendingUpload(500)
             if (batch.isEmpty()) break
             val reply = SheetsUploader.upload(url, phone, batch.map { it.second })
+            logUpload("calls", batch.map { it.second.date }, reply)
             calls += reply.added
             db.markUploaded(batch.map { it.first })
             noteVersion(reply.version)
@@ -134,7 +174,9 @@ class SyncManager(context: Context) {
             while (true) {
                 val batch = db.pendingMessages(500)
                 if (batch.isEmpty()) break
-                sentMessages += SheetsUploader.upload(url, phone, emptyList(), batch.map { it.second }).added
+                val reply = SheetsUploader.upload(url, phone, emptyList(), batch.map { it.second })
+                logUpload("messages", batch.map { it.second.date }, reply)
+                sentMessages += reply.added
                 db.markMessagesUploaded(batch.map { it.first })
             }
         }
@@ -145,6 +187,18 @@ class SyncManager(context: Context) {
         }
     }
 
+    private fun logUpload(what: String, dates: List<Long>, reply: SheetsUploader.Reply) {
+        val skipped = dates.size - reply.added
+        AppLog.i(
+            AppLog.HOST,
+            "Uploaded ${dates.size} $what as ${settings.phoneId}, from ${time(dates.minOrNull())} to ${time(dates.maxOrNull())}: ${reply.describe()}" +
+                if (skipped > 0) ", $skipped were in the sheet already" else "",
+        )
+    }
+
+    private fun time(millis: Long?): String =
+        if (millis == null || millis <= 0L) "none" else Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(TIME)
+
     /**
      * Remembers the script's version. The first time a version 2 script answers, every call is sent
      * once more: the script then marks the rows the old script stored as this phone's, instead of
@@ -154,7 +208,10 @@ class SyncManager(context: Context) {
         val before = settings.scriptVersion
         settings.scriptVersion = version
         settings.scriptCheckedAt = System.currentTimeMillis()
-        if (before < SheetsUploader.MESSAGES_VERSION && version >= SheetsUploader.MESSAGES_VERSION) db.resetUploaded()
+        if (before < SheetsUploader.MESSAGES_VERSION && version >= SheetsUploader.MESSAGES_VERSION) {
+            AppLog.i(AppLog.HOST, "Script version $version seen for the first time: every call is sent once more")
+            db.resetUploaded()
+        }
     }
 
     private fun copyToFolder(treeUri: Uri, source: File) {
@@ -186,6 +243,7 @@ class SyncManager(context: Context) {
 
     companion object {
         private val LOCK = Any()
+        private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
 
         /** Directory inside the app that holds the latest export (shared through FileProvider). */
         fun exportDir(context: Context): File = File(context.filesDir, "exports").apply { mkdirs() }

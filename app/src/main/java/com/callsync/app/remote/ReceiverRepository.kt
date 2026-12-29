@@ -5,9 +5,12 @@ import com.callsync.app.data.PhoneGroups
 import com.callsync.app.data.Phones
 import com.callsync.app.data.Settings
 import com.callsync.app.data.Source
+import com.callsync.app.diag.AppLog
+import com.callsync.app.diag.SheetTag
 import java.io.File
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /**
@@ -47,14 +50,18 @@ class ReceiverRepository(context: Context) {
         sources.flatMap { cachedMessages(it) }.sortedWith(MessageTable.NEWEST_FIRST)
 
     private fun cached(source: Source): List<RemoteCall> =
-        runCatching { SheetTable.toCalls(CsvParser.parse(cacheFile(source.id).readText()), source.id) }.getOrDefault(emptyList())
-            .let { tagCalls(source, it) }
+        rawCached(source).let { tagCalls(source, it) }
 
-    private fun cachedMessages(source: Source): List<RemoteMessage> {
+    /** Every row downloaded for [source], as in the sheet (a call uploaded under two Phone IDs is in it twice). */
+    fun rawCached(source: Source): List<RemoteCall> =
+        runCatching { SheetTable.toCalls(CsvParser.parse(cacheFile(source.id).readText()), source.id) }.getOrDefault(emptyList())
+
+    private fun cachedMessages(source: Source): List<RemoteMessage> = tagMessages(source, rawCachedMessages(source))
+
+    fun rawCachedMessages(source: Source): List<RemoteMessage> {
         val file = messagesFile(source.id)
         if (!file.exists()) return emptyList()
         return runCatching { MessageTable.toMessages(CsvParser.parse(file.readText()), source.id) }.getOrDefault(emptyList())
-            .let { tagMessages(source, it) }
     }
 
     /**
@@ -167,6 +174,7 @@ class ReceiverRepository(context: Context) {
         try {
             Outcome(source, refresh(source.id), null)
         } catch (e: Exception) {
+            AppLog.e(AppLog.RECEIVER, "Sheet ${tagOf(source)}: couldn't be updated, the calls downloaded before stay", e)
             Outcome(source, null, e)
         }
     }
@@ -243,7 +251,10 @@ class ReceiverRepository(context: Context) {
             if (csv != null && unclaimed.isNotEmpty()) {
                 val claimed = runCatching { SheetTable.toCalls(CsvParser.parse(csv)) }.getOrDefault(emptyList())
                     .any { it.phoneKey.isNotEmpty() && it.id in unclaimed }
-                if (claimed) csv = null
+                if (claimed) {
+                    AppLog.i(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: old rows were given a phone, reading the whole sheet")
+                    csv = null
+                }
             }
         }
         val calls: List<RemoteCall>
@@ -261,7 +272,7 @@ class ReceiverRepository(context: Context) {
         dir.mkdirs()
         val tmp = File(dir, "${source.id}.tmp")
         tmp.writeText(csv)
-        tmp.renameTo(cache)
+        if (!tmp.renameTo(cache)) AppLog.e(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: the downloaded calls couldn't be saved on this phone")
         settings.receiverLastFetch = now
 
         var saved = source.copy(link = link.trim(), tabParam = tabParam, lastFetch = now, lastFullFetch = lastFullFetch)
@@ -277,6 +288,14 @@ class ReceiverRepository(context: Context) {
         val added = if (before.isEmpty()) emptyList() else taggedCalls.filter { it.id !in before }
         val newMessages = messageResult.third.mapTo(HashSet()) { it.id }
         val addedMessages = taggedMessages.filter { it.id in newMessages }
+        AppLog.i(
+            AppLog.RECEIVER,
+            "Sheet ${tagOf(ref)}: read ${if (full) "in full" else "recent days"}. ${calls.size} call rows (${cachedCalls.size} before), " +
+                "${taggedCalls.size} shown, ${added.size} new, newest ${calls.firstOrNull()?.let { "${it.dateText} ${it.timeText}" } ?: "none"}. " +
+                "${messages.size} messages, ${addedMessages.size} new, newest ${messages.firstOrNull()?.let { "${it.dateText} ${it.timeText}" } ?: "none"}" +
+                (if (saved.messagesTab) "" else " (no Messages tab)") + ". Phones: " +
+                saved.phones.joinToString { p -> p.key.ifEmpty { "no Phone ID" } + saved.mergedInto(p.key).joinToString("") { " + " + it.key.ifEmpty { "no Phone ID" } } },
+        )
         return saved to Refresh(taggedCalls, added, full, taggedMessages, addedMessages)
     }
 
@@ -305,11 +324,12 @@ class ReceiverRepository(context: Context) {
                     runCatching {
                         val fetched = CsvParser.parse(SheetDownloader.fetchQuery(ref, SheetDownloader.MESSAGES_TAB_PARAM, Incremental.query(plan)))
                         Incremental.merge(cachedRows, fetched, plan)?.let(CsvWriter::write)
-                    }.getOrNull()
+                    }.onFailure { AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: recent messages failed, reading all of them", it) }.getOrNull()
                 }
             } else null
             recent ?: SheetDownloader.fetchMessages(ref)
         } catch (e: Exception) {
+            AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: the messages couldn't be updated, the ones downloaded before stay", e)
             return Triple(source, cached, emptyList()) // offline or Google busy: keep what we have
         }
 
@@ -332,12 +352,22 @@ class ReceiverRepository(context: Context) {
     /** The cached list updated with the last days from the sheet, or null to download everything instead. */
     private fun recent(ref: SheetRef, tabParam: String, cachedRows: List<List<String>>, plan: Incremental.Plan): String? = try {
         val fetched = CsvParser.parse(SheetDownloader.fetchQuery(ref, tabParam, Incremental.query(plan)))
-        Incremental.merge(cachedRows, fetched, plan)?.let(CsvWriter::write)
+        val merged = Incremental.merge(cachedRows, fetched, plan)
+        if (merged == null) {
+            AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: the columns changed, reading the whole sheet")
+        } else {
+            AppLog.i(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: asked for rows from ${plan.since} on, got ${(fetched.size - 1).coerceAtLeast(0)}")
+            if (plan.since > LocalDate.now().toString()) {
+                AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: a row is dated in the future, so today's rows aren't asked for until the next full read")
+            }
+        }
+        merged?.let(CsvWriter::write)
     } catch (e: UnknownHostException) {
         throw e // offline: a full download won't work either
     } catch (e: SocketTimeoutException) {
         throw e
     } catch (e: Exception) {
+        AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: recent days failed, reading the whole sheet", e)
         null
     }
 
@@ -348,6 +378,10 @@ class ReceiverRepository(context: Context) {
 
     private fun parse(link: String): SheetRef = SheetRef.parse(link)
         ?: throw IllegalArgumentException("That isn't a Google Sheets link. Copy it from Share → Copy link in Google Sheets.")
+
+    private fun tagOf(ref: SheetRef) = SheetTag.of(ref.id)
+
+    private fun tagOf(source: Source) = SheetRef.parse(source.link)?.let { tagOf(it) } ?: "(unreadable link)"
 
     private fun cacheFile(id: String) = File(dir, "$id.csv")
 

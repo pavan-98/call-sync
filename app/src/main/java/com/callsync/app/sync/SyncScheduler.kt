@@ -10,12 +10,14 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.callsync.app.data.AlertMode
 import com.callsync.app.data.Role
 import com.callsync.app.data.Settings
 import com.callsync.app.data.SmsReader
 import com.callsync.app.data.UploadInterval
+import com.callsync.app.diag.AppLog
 import com.callsync.app.remote.ReceiverWorker
 import java.time.Duration
 import java.time.LocalTime
@@ -25,9 +27,9 @@ import java.util.concurrent.TimeUnit
 /** Background work for both roles. Everything is re-created from [Settings], so it is safe to call often. */
 object SyncScheduler {
     private const val LEGACY_DAILY = "daily-call-sync"
-    private const val HOST_UPLOAD = "host-upload"
+    const val HOST_UPLOAD = "host-upload"
     private const val HOST_AFTER_CALL = "host-after-call"
-    private const val RECEIVER_CHECK = "receiver-check"
+    const val RECEIVER_CHECK = "receiver-check"
     private const val HOST_MESSAGES = "host-messages"
     private const val HOST_NEW_SMS = "host-new-sms"
 
@@ -38,6 +40,7 @@ object SyncScheduler {
     fun schedule(context: Context, replace: Boolean) {
         val settings = Settings(context)
         val wm = WorkManager.getInstance(context)
+        if (replace) AppLog.i(AppLog.WORK, "Background work set up again after a settings change")
         wm.cancelUniqueWork(LEGACY_DAILY)
 
         val host = settings.role == Role.HOST && settings.autoSync
@@ -50,6 +53,13 @@ object SyncScheduler {
         val receiver = settings.role == Role.RECEIVER && (settings.receiverSources.isNotEmpty() || settings.legacySheet != null) &&
             (settings.alertMode != AlertMode.OFF || settings.messageAlerts)
         if (receiver) scheduleCheck(wm, settings, replace) else wm.cancelUniqueWork(RECEIVER_CHECK)
+    }
+
+    /** What Android's scheduler has queued for each kind of background work (for the diagnostic log). Waits for its answer. */
+    fun queued(context: Context): Map<String, List<WorkInfo>> {
+        val wm = WorkManager.getInstance(context)
+        return listOf(HOST_UPLOAD, HOST_AFTER_CALL, HOST_MESSAGES, HOST_NEW_SMS, RECEIVER_CHECK)
+            .associateWith { wm.getWorkInfosForUniqueWork(it).get(10, TimeUnit.SECONDS) }
     }
 
     private fun scheduleUpload(wm: WorkManager, settings: Settings, replace: Boolean) {

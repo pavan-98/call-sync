@@ -12,7 +12,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         // Only host phones upload their own calls.
         if (Settings(applicationContext).role != Role.HOST) return@withContext Result.success()
-        val result = SyncManager(applicationContext).sync()
+        val result = SyncManager(applicationContext).sync("in the background, attempt ${runAttemptCount + 1}")
         when {
             result.ok -> Result.success()
             result.retryable && runAttemptCount < 3 -> Result.retry()

@@ -296,6 +296,10 @@ fun SettingsScreen(
             )
 
             HorizontalDivider(Modifier.padding(top = 8.dp))
+            GroupTitle("Help")
+            DiagnosticLogRow(appVm.role, onSaved = { receiverVm.reloadIfUpdated() })
+
+            HorizontalDivider(Modifier.padding(top = 8.dp))
             GroupTitle("About")
             SettingRow("About Call Sync", "Version ${appVm.currentVersion}", Icons.Default.Info, onClick = onOpenAbout)
         }

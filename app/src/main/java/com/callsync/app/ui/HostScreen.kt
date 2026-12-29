@@ -115,7 +115,7 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
         if (syncing) return
         syncing = true
         scope.launch {
-            val result = withContext(Dispatchers.IO) { sync.sync() }
+            val result = withContext(Dispatchers.IO) { sync.sync("from the app") }
             total = withContext(Dispatchers.IO) { CallDatabase.get(context).count() }
             messageCount = withContext(Dispatchers.IO) { CallDatabase.get(context).messageCount() }
             status = statusText(settings)

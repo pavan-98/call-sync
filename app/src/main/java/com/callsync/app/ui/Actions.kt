@@ -100,6 +100,17 @@ object Actions {
         start(context, intent, "Couldn't open the installer")
     }
 
+    /** Sends the saved diagnostic log through an app the user picks (e-mail, WhatsApp, Drive…). */
+    fun shareLog(context: Context, file: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_SUBJECT, file.name)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(file.name, uri) // lets the app picker read it too
+        start(context, Intent.createChooser(send, "Share diagnostic log"), "No app to share with")
+    }
+
     /** Android's notification settings for this app. */
     fun openNotificationSettings(context: Context) = start(
         context,

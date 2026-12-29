@@ -4,6 +4,8 @@ import com.callsync.app.data.CallRecord
 import com.callsync.app.data.Columns
 import com.callsync.app.data.MessageColumns
 import com.callsync.app.data.MessageRecord
+import com.callsync.app.diag.AppLog
+import com.callsync.app.diag.Redact
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -24,7 +26,19 @@ object SheetsUploader {
     const val MESSAGES_VERSION = 2
 
     /** [added] rows were new in the sheet; [version] is the script's version (1 for the old script, which doesn't say). */
-    data class Reply(val added: Int, val version: Int)
+    data class Reply(
+        val added: Int,
+        val version: Int,
+        /** Which sheet the script writes to (see SheetTag), and how many rows it has now; null from scripts that don't say. */
+        val sheet: String? = null,
+        val callRows: Int? = null,
+        val messageRows: Int? = null,
+    ) {
+        /** For the log. */
+        fun describe(): String = "added $added, script version $version" +
+            (if (sheet != null) ", sheet $sheet" else "") +
+            (if (callRows != null) " now has $callRows call rows and ${messageRows ?: 0} message rows" else "")
+    }
 
     /** Who is sending: written into every row by script version 2. */
     data class Phone(val name: String, val id: String)
@@ -66,13 +80,23 @@ object SheetsUploader {
     /** Reads the script's reply; throws [IOException] if it reports an error or isn't the script at all. */
     fun parse(text: String): Reply {
         val json = runCatching { JSONObject(text) }.getOrNull()
-            ?: throw IOException("Unexpected reply from Google. Deploy the script with access set to \"Anyone\".")
+            ?: run {
+                AppLog.e(AppLog.NETWORK, "Upload: the reply isn't the script's. Google's page says: \"${Redact.page(text)}\"")
+                throw IOException("Unexpected reply from Google. Deploy the script with access set to \"Anyone\".")
+            }
         if (!json.optBoolean("ok")) throw IOException("Google Sheets: " + json.optString("error", "unknown error"))
-        return Reply(added = json.optInt("added", 0), version = json.optInt("version", 1))
+        return Reply(
+            added = json.optInt("added", 0),
+            version = json.optInt("version", 1),
+            sheet = json.optString("sheet").ifEmpty { null },
+            callRows = if (json.has("callRows")) json.optInt("callRows") else null,
+            messageRows = if (json.has("messageRows")) json.optInt("messageRows") else null,
+        )
     }
 
     private fun post(url: String, json: String): String {
         val body = json.toByteArray(Charsets.UTF_8)
+        val started = System.currentTimeMillis()
         // Apps Script answers a POST with a redirect to the actual response, so follow it by hand.
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -84,6 +108,7 @@ object SheetsUploader {
         }
         conn.outputStream.use { it.write(body) }
         var code = conn.responseCode
+        var steps = "HTTP $code"
         val text: String
         if (code in 300..399) {
             val location = conn.getHeaderField("Location") ?: throw IOException("Redirect without location")
@@ -93,13 +118,19 @@ object SheetsUploader {
                 readTimeout = 60_000
             }
             code = follow.responseCode
+            // Google answers from script.googleusercontent.com; accounts.google.com means it wants a sign-in.
+            steps += " → ${follow.url.host} HTTP $code"
             text = readBody(follow)
             follow.disconnect()
         } else {
             text = readBody(conn)
             conn.disconnect()
         }
-        if (code !in 200..299) throw IOException("Google Sheets returned HTTP $code")
+        AppLog.i(AppLog.NETWORK, "Upload: sent ${body.size / 1024 + 1} KB, $steps, ${text.length} characters back, ${System.currentTimeMillis() - started} ms")
+        if (code !in 200..299) {
+            AppLog.e(AppLog.NETWORK, "Upload refused with HTTP $code. Google's page says: \"${Redact.page(text)}\"")
+            throw IOException("Google Sheets returned HTTP $code")
+        }
         return text
     }
 

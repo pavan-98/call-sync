@@ -207,6 +207,14 @@ class CallDatabase private constructor(context: Context) :
         if (it.moveToFirst()) it.getInt(0) else 0
     }
 
+    /** Calls not yet sent to Google Sheets. */
+    fun pendingCount(): Int = count("SELECT COUNT(*) FROM calls WHERE uploaded = 0")
+
+    /** Messages not yet sent to Google Sheets. */
+    fun pendingMessageCount(): Int = count("SELECT COUNT(*) FROM messages WHERE uploaded = 0")
+
+    private fun count(sql: String): Int = readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
     fun latestDate(): Long = readableDatabase.rawQuery("SELECT MAX(date) FROM calls", null).use {
         if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
     }

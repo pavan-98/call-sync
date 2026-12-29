@@ -2,6 +2,16 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.6.2]
+
+### New
+- **Settings → Save diagnostic log**, on hosts and receivers: when calls or messages don't arrive although nothing shows an error, this saves a text file to **Downloads** that you can share. It starts with **what looks wrong** on that phone, then the state of the phone, its background work and the sheet, and a log of every sync, upload and download.
+- While saving, a host asks the script whether it answers, and a receiver compares its list with the whole sheet, so calls that get lost on the way show up.
+- Phone numbers, names, message texts and links are left out of the log. Nothing is sent anywhere unless you share the file.
+
+### Changed
+- The Google Sheets script now also tells the app how many rows the sheet has and a short code for the sheet it writes to, so the logs of a host and a receiver show whether both use the same sheet. Updating the script is optional: everything else works as before without it.
+
 ## [1.6.1]
 
 ### Fixed

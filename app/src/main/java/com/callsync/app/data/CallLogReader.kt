@@ -2,8 +2,14 @@ package com.callsync.app.data
 
 import android.content.Context
 import android.provider.CallLog
+import com.callsync.app.diag.AppLog
 
 object CallLogReader {
+    /** When the newest call in the phone's own call log was, or null if the log is empty or can't be read. */
+    fun newest(context: Context): Long? = context.contentResolver
+        .query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.DATE), null, null, "${CallLog.Calls.DATE} DESC")
+        ?.use { if (it.moveToFirst()) it.getLong(0) else null }
+
     /** Reads calls from the phone's call log that started at or after [sinceMillis]. */
     fun readSince(context: Context, sinceMillis: Long): List<CallRecord> {
         val projection = arrayOf(
@@ -19,7 +25,10 @@ object CallLogReader {
             "${CallLog.Calls.DATE} >= ?",
             arrayOf(sinceMillis.toString()),
             "${CallLog.Calls.DATE} ASC",
-        ) ?: return emptyList()
+        ) ?: run {
+            AppLog.w(AppLog.HOST, "Android gave no answer when asked for the call log")
+            return emptyList()
+        }
 
         return cursor.use { c ->
             val list = ArrayList<CallRecord>(c.count)

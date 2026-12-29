@@ -14,7 +14,11 @@
     <!-- Receivers: notifications about new missed calls (asked for once; can be turned off in Settings). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Android 8 and 9 only: saving the diagnostic log to Downloads; asked for at that moment. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+
     <application
+        android:name=".CallSyncApp"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"

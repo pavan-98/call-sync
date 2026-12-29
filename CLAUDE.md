@@ -73,3 +73,12 @@ Tick an item (`[x]`) once it is done and tested.
 ### Release
 - [x] Unit tests (`PhoneGroupsTest`, repository test in `ReceiverMigrationTest`), README, setup guide, CHANGELOG 1.6.1
 
+## 1.6.2: diagnostic log — to-do
+
+- [x] `diag/AppLog`: rolling log inside the app (1 MB + the previous 1 MB) for syncs, uploads, downloads, background work and crashes
+- [x] Never log numbers, names or message texts; `Redact` also takes out links, tokens, e-mails and numbers in error messages
+- [x] `Checks`: plain sentences about what looks wrong, one per silent failure (host and receiver)
+- [x] `DiagnosticReport`: findings, state of phone / sheet / background work, then the log; asks the script (host) and compares with the whole sheet (receiver)
+- [x] Settings → Save diagnostic log: saves to Downloads, shows the findings, Share
+- [x] Script replies with `sheet` (a code, `SheetTag` / `sheetTag_`), `callRows`, `messageRows`; still version 2
+- [x] Tests (`DiagnosticsTest`, `DiagnosticLogTest`, script), README, setup guide, CHANGELOG 1.6.2

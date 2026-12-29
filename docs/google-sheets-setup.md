@@ -62,6 +62,10 @@ Don't use *New deployment* when updating: it gives a new URL, which you would ha
 
 Anyone who knows the `/exec` URL could add rows. To prevent that, set `const TOKEN = '';` in the script to a secret word, e.g. `const TOKEN = 'mango42';`, deploy a new version (as above), and add `?token=mango42` to the end of the URL on every host phone.
 
+## If calls don't arrive
+
+Open **Settings → Save diagnostic log** on the host and on the receiver. Each saves a file to **Downloads** that starts with what looks wrong on that phone. The code after *sheet* (e.g. `#1a2b3c4d`) must be the same in both files; if it isn't, the script belongs to another sheet than the one the receiver follows.
+
 ## Privacy
 
 Anyone with the sheet's share link can see every number, name and message in it, including codes sent by banks and apps. Only share it with people you trust. To stop sharing, set *General access* back to **Restricted**.
