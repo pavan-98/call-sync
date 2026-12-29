@@ -339,7 +339,7 @@ The file starts with **What looks wrong**, which is also shown on the screen. It
 - no script URL on the host, a wrong one, or a script that doesn't answer;
 - calls still waiting to be uploaded, or fewer rows in the sheet than the host has uploaded;
 - Android holding back or restricting the background work;
-- a call dated in the future (the clock was wrong once), which makes host and receiver skip today's calls;
+- a call dated in the future (the phone's clock was wrong once), which makes Call Sync 1.6.1 and older skip new calls;
 - calls that are in the sheet but didn't reach the receiver.
 
 To check that both phones use the **same sheet**, compare the code after *sheet* in the two logs (e.g. `#1a2b3c4d`). The host's log only has it with the current script ([3.7](#37-updating-a-sheet-made-with-an-older-version)).

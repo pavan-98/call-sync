@@ -30,10 +30,23 @@ class Phase1Test {
     }
 
     @Test fun plansFromNewestDateWithOverlap() {
-        val plan = Incremental.plan(listOf(header, row("2026-11-28", "10:00", "Incoming", "1"), row("2026-12-03", "09:00", "Missed", "2")))!!
+        val plan = Incremental.plan(listOf(header, row("2026-11-28", "10:00", "Incoming", "1"), row("2026-12-03", "09:00", "Missed", "2")), LocalDate.of(2026, 12, 3))!!
         assertEquals("A", plan.columnLetter)
         assertEquals("2026-12-01", plan.since)
         assertEquals("select * where A >= '2026-12-01'", Incremental.query(plan))
+    }
+
+    /** A host whose clock was wrong once leaves a row dated in the future; today's calls must still arrive. */
+    @Test fun futureDatesDontHideNewCalls() {
+        val today = LocalDate.of(2026, 12, 3)
+        val cached = listOf(header, row("2026-12-02", "10:00", "Incoming", "1"), row("2027-12-02", "09:00", "Missed", "2"))
+        val plan = Incremental.plan(cached, today)!!
+        assertEquals("2026-11-30", plan.since)
+        // Google sends every row from then on, the future one too: it is kept, once.
+        val fetched = cached + listOf(row("2026-12-03", "08:00", "Missed", "3"))
+        assertEquals(listOf("1", "2", "3"), Incremental.merge(cached, fetched, plan)!!.drop(1).map { it[8] })
+        // Nothing but future dates: read the whole sheet.
+        assertNull(Incremental.plan(listOf(header, row("2027-12-02", "09:00", "Missed", "2")), today))
     }
 
     @Test fun noPlanWithoutIsoDates() {
@@ -44,7 +57,7 @@ class Phase1Test {
 
     @Test fun mergeReplacesRecentDays() {
         val cached = listOf(header, row("2026-11-20", "10:00", "Incoming", "1"), row("2026-12-02", "09:00", "Missed", "2"))
-        val plan = Incremental.plan(cached)!! // since 2026-11-30
+        val plan = Incremental.plan(cached, LocalDate.of(2026, 12, 3))!! // since 2026-11-30
         val fetched = listOf(header, row("2026-12-02", "09:00", "Missed", "2"), row("2026-12-03", "08:00", "Outgoing", "3"))
         val merged = Incremental.merge(cached, fetched, plan)!!
         assertEquals(listOf("1", "2", "3"), merged.drop(1).map { it[8] })

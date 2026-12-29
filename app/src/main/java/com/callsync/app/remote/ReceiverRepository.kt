@@ -10,7 +10,6 @@ import com.callsync.app.diag.SheetTag
 import java.io.File
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 /**
@@ -357,9 +356,6 @@ class ReceiverRepository(context: Context) {
             AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: the columns changed, reading the whole sheet")
         } else {
             AppLog.i(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: asked for rows from ${plan.since} on, got ${(fetched.size - 1).coerceAtLeast(0)}")
-            if (plan.since > LocalDate.now().toString()) {
-                AppLog.w(AppLog.RECEIVER, "Sheet ${tagOf(ref)}: a row is dated in the future, so today's rows aren't asked for until the next full read")
-            }
         }
         merged?.let(CsvWriter::write)
     } catch (e: UnknownHostException) {

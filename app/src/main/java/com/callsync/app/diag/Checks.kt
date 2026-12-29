@@ -12,7 +12,7 @@ import java.time.LocalDate
  */
 object Checks {
     private const val HOUR = 3_600_000L
-    private const val DAY = 24 * HOUR
+    private const val OLD_VERSIONS = "Phones with Call Sync 1.6.1 or older skip new calls and messages because of it: update them."
 
     /** What the script answered while the log was being saved: its [reply], or what went wrong. */
     data class ScriptAnswer(val ok: Boolean, val error: String = "", val callRows: Int? = null)
@@ -27,14 +27,17 @@ object Checks {
         val lastSyncAt: Long,
         val lastSyncOk: Boolean,
         val lastSyncMessage: String,
-        /** The newest call in Android's own call log; null if it is empty. */
+        /** The newest call in Android's own call log, not counting ones dated in the future; null if it is empty. */
         val newestInCallLog: Long?,
+        /** The same for the calls Call Sync has stored. */
         val newestStored: Long,
+        /** Stored calls and messages dated in the future. */
+        val futureCalls: Int,
+        val futureMessages: Int,
         val storedCalls: Int,
         val pendingCalls: Int,
         val messagesOn: Boolean,
         val smsAllowed: Boolean,
-        val newestStoredMessage: Long,
         val pendingMessages: Int,
         /** Null when it wasn't asked (no URL). */
         val script: ScriptAnswer?,
@@ -53,14 +56,12 @@ object Checks {
             !url.endsWith("/exec") -> add("The Google Sheets URL doesn't end in /exec, so it isn't the script's published web app.")
         }
         if (s.script != null && !s.script.ok) add("The Google Sheets script didn't answer properly: ${s.script.error}")
-        // SyncManager reads the call log from two days before the newest stored call.
-        if (s.newestStored - 2 * DAY > s.now) {
-            add("A stored call is dated in the future (the phone's clock was wrong once). Until that date, new calls are not read from the call log.")
-        } else if (s.newestInCallLog != null && s.newestInCallLog > s.newestStored) {
-            add("The newest call in the phone's call log hasn't been read by Call Sync yet: no sync has run since that call.")
+        if (s.futureCalls > 0) add("${count(s.futureCalls, "stored call")} dated in the future: this phone's clock was wrong once. $OLD_VERSIONS")
+        if (s.messagesOn && s.futureMessages > 0) {
+            add("${count(s.futureMessages, "stored message")} dated in the future: this phone's clock was wrong once. $OLD_VERSIONS")
         }
-        if (s.messagesOn && s.newestStoredMessage - 2 * DAY > s.now) {
-            add("A stored message is dated in the future (the phone's clock was wrong once). Until that date, new messages are not read.")
+        if (s.newestInCallLog != null && s.newestInCallLog > s.newestStored) {
+            add("The newest call in the phone's call log hasn't been read by Call Sync yet: no sync has run since that call.")
         }
         if (s.sheetsUrl.isNotEmpty()) {
             if (s.pendingCalls > 0) add("${count(s.pendingCalls, "call")} waiting to be uploaded.")
@@ -114,10 +115,10 @@ object Checks {
                 add("${s.name} has ${plural(missing.size, "call")} that a normal sync didn't bring to this phone, the newest from ${missing.first().dateText}.")
             }
             if (calls.isEmpty()) add("${s.name} has no calls: the host hasn't uploaded any to it.")
-            // Incremental asks for rows from two days before the newest date on.
+            // One day ahead can be a host in another time zone.
             val newest = calls.mapNotNull { it.date }.maxOrNull()
-            if (newest != null && newest.minusDays(2) > s.today) {
-                add("${s.name} has a call dated $newest, in the future. Quick updates skip today's calls because of it; they only arrive with the full download once a day.")
+            if (newest != null && newest > s.today.plusDays(1)) {
+                add("${s.name} has a call dated $newest, in the future: the host's clock was wrong once. It is listed above today's calls. $OLD_VERSIONS")
             }
             val past = calls.mapNotNull { it.date }.filter { it <= s.today }.maxOrNull()
             if (past != null && past < s.today.minusDays(1)) {

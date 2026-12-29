@@ -5,9 +5,9 @@ import android.provider.CallLog
 import com.callsync.app.diag.AppLog
 
 object CallLogReader {
-    /** When the newest call in the phone's own call log was, or null if the log is empty or can't be read. */
-    fun newest(context: Context): Long? = context.contentResolver
-        .query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.DATE), null, null, "${CallLog.Calls.DATE} DESC")
+    /** When the newest call up to [notAfter] in the phone's own call log was, or null if there is none or it can't be read. */
+    fun newest(context: Context, notAfter: Long): Long? = context.contentResolver
+        .query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.DATE), "${CallLog.Calls.DATE} <= ?", arrayOf(notAfter.toString()), "${CallLog.Calls.DATE} DESC")
         ?.use { if (it.moveToFirst()) it.getLong(0) else null }
 
     /** Reads calls from the phone's call log that started at or after [sinceMillis]. */

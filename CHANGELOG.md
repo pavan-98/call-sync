@@ -4,6 +4,10 @@ All notable changes to Call Sync. The section for a version becomes its release 
 
 ## [1.6.2]
 
+### Fixed
+- **New calls and messages not arriving, without any error, after a phone's clock was wrong once.** A single call or message dated in the future made the host stop reading new ones, and made receivers skip today's until their full download once a day. Dates in the future no longer matter for either. Install this version on **both** the host and the receivers.
+- After updating, the host reads its whole call log (and its messages, if they are synced) once more, so calls skipped because of this are uploaded too, as far as Android still has them.
+
 ### New
 - **Settings → Save diagnostic log**, on hosts and receivers: when calls or messages don't arrive although nothing shows an error, this saves a text file to **Downloads** that you can share. It starts with **what looks wrong** on that phone, then the state of the phone, its background work and the sheet, and a log of every sync, upload and download.
 - While saving, a host asks the script whether it answers, and a receiver compares its list with the whole sheet, so calls that get lost on the way show up.

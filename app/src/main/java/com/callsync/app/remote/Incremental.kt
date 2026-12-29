@@ -22,14 +22,17 @@ object Incremental {
     /**
      * Plans an incremental download from the cached rows (header first), or returns null when the whole
      * sheet must be downloaded: no cache, no Date column, or dates not written as yyyy-MM-dd.
+     *
+     * Dates after [today] (a host's clock was wrong once) don't count as the newest: starting from one of
+     * them would leave out every new call until that day.
      */
-    fun plan(cached: List<List<String>>): Plan? {
+    fun plan(cached: List<List<String>>, today: LocalDate = LocalDate.now()): Plan? {
         if (cached.size < 2) return null
         val dateColumn = cached.first().indexOfFirst { it.trim().lowercase(Locale.ROOT) == "date" }
         if (dateColumn < 0) return null
         val dates = cached.drop(1).filter { r -> r.any { it.isNotBlank() } }.map { it.getOrNull(dateColumn)?.trim().orEmpty() }
         if (dates.isEmpty() || !dates.all { ISO_DATE.matches(it) }) return null
-        val newest = LocalDate.parse(dates.max())
+        val newest = LocalDate.parse(dates.filter { it <= today.toString() }.maxOrNull() ?: return null)
         return Plan(dateColumn, columnLetter(dateColumn), newest.minusDays(OVERLAP_DAYS).toString())
     }
 

@@ -100,7 +100,7 @@ class DiagnosticsTest {
     private val healthyHost = Checks.Host(
         now = now, callLogAllowed = true, sheetsUrl = "https://script.google.com/macros/s/x/exec?token=a", autoSync = true, uploadEveryHours = 0,
         lastSyncAt = now - 600_000, lastSyncOk = true, lastSyncMessage = "", newestInCallLog = now - day, newestStored = now - day,
-        storedCalls = 100, pendingCalls = 0, messagesOn = true, smsAllowed = true, newestStoredMessage = now - day, pendingMessages = 0,
+        futureCalls = 0, futureMessages = 0, storedCalls = 100, pendingCalls = 0, messagesOn = true, smsAllowed = true, pendingMessages = 0,
         script = Checks.ScriptAnswer(ok = true, callRows = 100), backgroundRestricted = false, uploadQueued = true,
     )
 
@@ -116,8 +116,8 @@ class DiagnosticsTest {
     @Test
     fun hostProblemsThatShowNoErrorInTheApp() {
         hostFinding(healthyHost.copy(sheetsUrl = "", script = null, pendingCalls = 100), "No Google Sheets URL is set")
-        hostFinding(healthyHost.copy(newestStored = now + 30 * day), "dated in the future")
-        hostFinding(healthyHost.copy(newestStoredMessage = now + 30 * day), "stored message is dated in the future")
+        hostFinding(healthyHost.copy(futureCalls = 1), "1 stored call is dated in the future")
+        hostFinding(healthyHost.copy(futureMessages = 2), "2 stored messages are dated in the future")
         hostFinding(healthyHost.copy(script = Checks.ScriptAnswer(ok = true, callRows = 12)), "uploaded 100 calls, but the sheet the script writes to has only 12")
         hostFinding(healthyHost.copy(newestInCallLog = now - 1_000), "hasn't been read by Call Sync yet")
         hostFinding(healthyHost.copy(lastSyncAt = now - 9 * 3_600_000L), "9 hours ago")

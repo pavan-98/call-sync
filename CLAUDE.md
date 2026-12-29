@@ -82,3 +82,4 @@ Tick an item (`[x]`) once it is done and tested.
 - [x] Settings → Save diagnostic log: saves to Downloads, shows the findings, Share
 - [x] Script replies with `sheet` (a code, `SheetTag` / `sheetTag_`), `callRows`, `messageRows`; still version 2
 - [x] Tests (`DiagnosticsTest`, `DiagnosticLogTest`, script), README, setup guide, CHANGELOG 1.6.2
+- [x] Fix: rows dated in the future never count as the newest (`CallDatabase.latestDate(now)`, `Incremental.plan(today)`); the host re-reads everything once (`callsReread`, `messagesReread`); `FutureDateTest`

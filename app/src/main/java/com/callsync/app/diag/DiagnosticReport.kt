@@ -137,15 +137,16 @@ class DiagnosticReport private constructor(val text: String, val findings: List<
             val allowed = SyncManager(context).hasPermission()
             val smsAllowed = SmsReader.hasPermission(context)
             val url = settings.sheetsUrl
-            val newestInLog = if (allowed) CallLogReader.newest(context) else null
+            val now = System.currentTimeMillis()
+            val newestInLog = if (allowed) CallLogReader.newest(context, now) else null
             val hours = (settings.uploadInterval.minutes ?: (24 * 60)) / 60L
             line("Phone ID", settings.phoneId)
             line("Call log allowed", yes(allowed))
             line("Newest call in Android's call log", time(newestInLog))
-            line("Newest call stored by Call Sync", time(db.latestDate()))
+            line("Newest call stored by Call Sync", "${time(db.latestDate(now))}, dated in the future: ${db.callsAfter(now)}")
             line("Calls stored", "${db.count()}, waiting to be uploaded: ${db.pendingCount()}")
             line("Text messages to the sheet", "${on(settings.syncMessages)}, SMS allowed: ${yes(smsAllowed)}")
-            line("Messages stored", "${db.messageCount()}, newest ${time(db.latestMessageDate())}, waiting to be uploaded: ${db.pendingMessageCount()}")
+            line("Messages stored", "${db.messageCount()}, newest ${time(db.latestMessageDate(now))}, dated in the future: ${db.messagesAfter(now)}, waiting to be uploaded: ${db.pendingMessageCount()}")
             line("Automatic updates", "${on(settings.autoSync)}, ${settings.uploadInterval.label.lowercase()}, after each call: ${on(settings.uploadAfterCall)}")
             line("Last sync", "${time(settings.lastSyncAt)}, ${if (settings.lastSyncOk) "ok" else "had a problem"}: ${settings.lastSyncMessage}")
             line("File saved to a chosen folder", yes(settings.folderUri != null))
@@ -170,7 +171,7 @@ class DiagnosticReport private constructor(val text: String, val findings: List<
             val queued = runCatching { SyncScheduler.queued(context)[SyncScheduler.HOST_UPLOAD].orEmpty() }.getOrNull()
             findings += Checks.host(
                 Checks.Host(
-                    now = System.currentTimeMillis(),
+                    now = now,
                     callLogAllowed = allowed,
                     sheetsUrl = url,
                     autoSync = settings.autoSync,
@@ -179,12 +180,13 @@ class DiagnosticReport private constructor(val text: String, val findings: List<
                     lastSyncOk = settings.lastSyncOk,
                     lastSyncMessage = settings.lastSyncMessage,
                     newestInCallLog = newestInLog,
-                    newestStored = db.latestDate(),
+                    newestStored = db.latestDate(now),
+                    futureCalls = db.callsAfter(now),
+                    futureMessages = db.messagesAfter(now),
                     storedCalls = db.count(),
                     pendingCalls = db.pendingCount(),
                     messagesOn = settings.syncMessages,
                     smsAllowed = smsAllowed,
-                    newestStoredMessage = db.latestMessageDate(),
                     pendingMessages = db.pendingMessageCount(),
                     script = answer,
                     backgroundRestricted = backgroundRestricted(),

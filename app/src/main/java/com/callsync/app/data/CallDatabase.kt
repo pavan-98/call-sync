@@ -172,9 +172,11 @@ class CallDatabase private constructor(context: Context) :
         if (it.moveToFirst()) it.getInt(0) else 0
     }
 
-    fun latestMessageDate(): Long = readableDatabase.rawQuery("SELECT MAX(date) FROM messages", null).use {
-        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
-    }
+    /** The newest message up to [notAfter]; 0 if there is none. See [latestDate]. */
+    fun latestMessageDate(notAfter: Long): Long = latest("messages", notAfter)
+
+    /** Messages dated after [time]. */
+    fun messagesAfter(time: Long): Int = count("SELECT COUNT(*) FROM messages WHERE date > $time")
 
     /** Contact names from the calls, by [PhoneNumbers.key]; the newest call with a name wins. */
     fun callNames(): Map<String, String> {
@@ -215,9 +217,19 @@ class CallDatabase private constructor(context: Context) :
 
     private fun count(sql: String): Int = readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
-    fun latestDate(): Long = readableDatabase.rawQuery("SELECT MAX(date) FROM calls", null).use {
-        if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
-    }
+    /**
+     * The newest call up to [notAfter]; 0 if there is none. Pass the current time: a call made while the
+     * phone's clock was wrong can be dated in the future, and must not count as the newest call read.
+     */
+    fun latestDate(notAfter: Long): Long = latest("calls", notAfter)
+
+    /** Calls dated after [time]. */
+    fun callsAfter(time: Long): Int = count("SELECT COUNT(*) FROM calls WHERE date > $time")
+
+    private fun latest(table: String, notAfter: Long): Long =
+        readableDatabase.rawQuery("SELECT MAX(date) FROM $table WHERE date <= $notAfter", null).use {
+            if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
+        }
 
     private fun query(where: String?, args: Array<String>?, order: String, limit: Int?): List<Pair<Long, CallRecord>> =
         readableDatabase.query(

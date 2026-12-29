@@ -280,6 +280,19 @@ class Settings(context: Context) {
         get() = prefs.getLong("script_checked_at", 0L)
         set(v) = prefs.edit { putLong("script_checked_at", v) }
 
+    /**
+     * Host: whether the whole call log was read once more after updating to 1.6.2. Before, a call dated in
+     * the future made syncs skip new calls; this brings back the ones Android still has.
+     */
+    var callsReread: Boolean
+        get() = prefs.getBoolean("calls_reread", false)
+        set(v) = prefs.edit { putBoolean("calls_reread", v) }
+
+    /** Host: the same for text messages. */
+    var messagesReread: Boolean
+        get() = prefs.getBoolean("messages_reread", false)
+        set(v) = prefs.edit { putBoolean("messages_reread", v) }
+
     /** Host: messages are read when they go to the sheet or into the file (and Android allows it). */
     val wantsMessages: Boolean get() = syncMessages || fileIncludesMessages
 

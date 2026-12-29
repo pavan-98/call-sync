@@ -65,19 +65,18 @@ class SyncManager(context: Context) {
         if (!hasPermission()) return Result(false, "Call log permission not granted. Open the app and allow it.")
 
         // Re-read a 2-day overlap so nothing is missed; duplicates are ignored by the database.
-        val since = (db.latestDate() - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L)
-        val newestStored = db.latestDate()
+        val now = System.currentTimeMillis()
+        val newestStored = db.latestDate(now)
+        val since = if (settings.callsReread) (newestStored - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L) else 0L
         val read = CallLogReader.readSince(ctx, since)
         val added = db.insertAll(read)
+        if (read.isNotEmpty()) settings.callsReread = true
         val total = db.count()
         AppLog.i(
             AppLog.HOST,
-            "Call log read from ${time(since)}: ${read.size} calls, newest ${time(read.maxOfOrNull { it.date })}, $added new. " +
+            "Call log read ${if (since == 0L) "in full" else "from " + time(since)}: ${read.size} calls, newest ${time(read.maxOfOrNull { it.date })}, $added new. " +
                 "Stored: $total, newest before this sync ${time(newestStored)}, ${db.pendingCount()} waiting to be uploaded",
         )
-        if (since > System.currentTimeMillis()) {
-            AppLog.w(AppLog.HOST, "The newest stored call is dated in the future, so today's calls are not read from the call log")
-        }
         val parts = mutableListOf("$added new call${if (added == 1) "" else "s"}, $total total")
         var ok = true
         var retryable = false
@@ -86,18 +85,16 @@ class SyncManager(context: Context) {
         val readMessages = settings.wantsMessages && SmsReader.hasPermission(ctx)
         var addedMessages = 0
         if (readMessages) {
-            val messagesSince = (db.latestMessageDate() - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L)
+            val messagesSince = if (settings.messagesReread) (db.latestMessageDate(now) - TimeUnit.DAYS.toMillis(2)).coerceAtLeast(0L) else 0L
             val names = db.callNames()
             val readSms = SmsReader.readSince(ctx, messagesSince)
             addedMessages = db.insertMessages(readSms) { number -> names[PhoneNumbers.key(number)].orEmpty() }
+            if (readSms.isNotEmpty()) settings.messagesReread = true
             AppLog.i(
                 AppLog.HOST,
-                "Messages read from ${time(messagesSince)}: ${readSms.size}, newest ${time(readSms.maxOfOrNull { it.date })}, " +
+                "Messages read ${if (messagesSince == 0L) "in full" else "from " + time(messagesSince)}: ${readSms.size}, newest ${time(readSms.maxOfOrNull { it.date })}, " +
                     "$addedMessages new, ${db.pendingMessageCount()} waiting to be uploaded",
             )
-            if (messagesSince > System.currentTimeMillis()) {
-                AppLog.w(AppLog.HOST, "The newest stored message is dated in the future, so today's messages are not read")
-            }
             parts += "$addedMessages new message${if (addedMessages == 1) "" else "s"}"
         } else if (settings.wantsMessages) {
             ok = false
