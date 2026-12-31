@@ -46,10 +46,12 @@ object Alerts {
         val sourceId: String = "",
         /** A message's text; empty for calls. */
         val text: String = "",
+        /** The app a call was made with, e.g. "WhatsApp"; empty for phone calls. */
+        val app: String = "",
     ) {
         fun toJson(): String = JSONObject()
             .put("title", title).put("number", number).put("kind", kind).put("time", time).put("key", contactKey)
-            .put("source", source).put("sourceId", sourceId).put("text", text)
+            .put("source", source).put("sourceId", sourceId).put("text", text).put("app", app)
             .toString()
 
         /** "Today, 10:42 · +91 98765 43210 · Shop": when, the number if the title is a name, and the phone. */
@@ -58,7 +60,7 @@ object Alerts {
 
         /** One line of the list in a notification about several calls. */
         val line: String
-            get() = listOf(title, time, source.ifEmpty { null }).filterNotNull().joinToString(" · ")
+            get() = listOf(title, app.ifEmpty { null }, time, source.ifEmpty { null }).filterNotNull().joinToString(" · ")
 
         companion object {
             // Entries saved by 1.4 have no source: they read as from the only phone.
@@ -66,12 +68,12 @@ object Alerts {
                 val o = JSONObject(json)
                 Entry(
                     o.getString("title"), o.getString("number"), o.getString("kind"), o.getString("time"), o.getString("key"),
-                    o.optString("source", ""), o.optString("sourceId", ""), o.optString("text", ""),
+                    o.optString("source", ""), o.optString("sourceId", ""), o.optString("text", ""), o.optString("app", ""),
                 )
             }.getOrNull()
 
             fun of(call: RemoteCall, timeText: String, source: String = "") =
-                Entry(call.title, call.number, call.kind.name, timeText, call.contactKey, source, call.phoneId)
+                Entry(call.title, call.number, call.kind.name, timeText, call.contactKey, source, call.phoneId, app = call.app)
 
             fun of(message: RemoteMessage, timeText: String, source: String = "") =
                 Entry(message.title, message.number, MESSAGE_KIND, timeText, message.contactKey, source, message.phoneId, message.text)
@@ -106,7 +108,10 @@ object Alerts {
     fun title(entries: List<Entry>): String {
         val allMissed = entries.all { it.kind == Kind.MISSED.name || it.kind == Kind.REJECTED.name }
         return when {
-            entries.size == 1 -> (if (allMissed) "Missed call" else "New call") + " · " + entries.first().title
+            entries.size == 1 -> {
+                val call = if (entries.first().app.isEmpty()) "call" else entries.first().app + " call"
+                (if (allMissed) "Missed " else "New ") + call + " · " + entries.first().title
+            }
             allMissed -> "${entries.size} missed calls"
             else -> "${entries.size} new calls"
         }

@@ -10,6 +10,8 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.work.WorkInfo
 import com.callsync.app.BuildConfig
+import com.callsync.app.appcalls.AppCallNumbers
+import com.callsync.app.appcalls.WhatsAppCallListener
 import com.callsync.app.data.AlertMode
 import com.callsync.app.data.CallDatabase
 import com.callsync.app.data.CallLogReader
@@ -147,6 +149,12 @@ class DiagnosticReport private constructor(val text: String, val findings: List<
             line("Calls stored", "${db.count()}, waiting to be uploaded: ${db.pendingCount()}")
             line("Text messages to the sheet", "${on(settings.syncMessages)}, SMS allowed: ${yes(smsAllowed)}")
             line("Messages stored", "${db.messageCount()}, newest ${time(db.latestMessageDate(now))}, dated in the future: ${db.messagesAfter(now)}, waiting to be uploaded: ${db.pendingMessageCount()}")
+            val whatsAppAllowed = WhatsAppCallListener.allowed(context)
+            line(
+                "WhatsApp calls",
+                "${on(settings.syncWhatsAppCalls)}, notification access: ${yes(whatsAppAllowed)}, last connected ${time(settings.notificationsConnectedAt)}, " +
+                    "contacts allowed: ${yes(AppCallNumbers.contactsAllowed(context))}, stored: ${db.appCallCount()}, waiting to be uploaded: ${db.pendingAppCallCount()}",
+            )
             line("Automatic updates", "${on(settings.autoSync)}, ${settings.uploadInterval.label.lowercase()}, after each call: ${on(settings.uploadAfterCall)}")
             line("Last sync", "${time(settings.lastSyncAt)}, ${if (settings.lastSyncOk) "ok" else "had a problem"}: ${settings.lastSyncMessage}")
             line("File saved to a chosen folder", yes(settings.folderUri != null))
@@ -191,6 +199,9 @@ class DiagnosticReport private constructor(val text: String, val findings: List<
                     script = answer,
                     backgroundRestricted = backgroundRestricted(),
                     uploadQueued = queued == null || queued.any { !it.state.isFinished },
+                    whatsAppOn = settings.syncWhatsAppCalls,
+                    notificationsAllowed = whatsAppAllowed,
+                    appCallsWaitForScript = if (url.isNotEmpty() && settings.scriptVersion in 1 until SheetsUploader.APP_CALLS_VERSION) db.pendingAppCallCount() else 0,
                 ),
             )
         }

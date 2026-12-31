@@ -59,6 +59,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.semantics.Role
+import android.os.Build
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.callsync.app.appcalls.AppCallNumbers
+import com.callsync.app.appcalls.WhatsAppCallListener
 import com.callsync.app.data.CallDatabase
 import com.callsync.app.data.PhoneIds
 import com.callsync.app.data.SmsReader
@@ -345,6 +349,8 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
                 }
             }
 
+            WhatsAppCallsSection(settings, scriptVersion)
+
             Section("Automatic updates") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Update automatically", Modifier.weight(1f))
@@ -426,7 +432,9 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
                             scriptVersion == 0 -> "Script version: checked at the next sync."
                             scriptVersion < SheetsUploader.MESSAGES_VERSION ->
                                 "Old script (version $scriptVersion): calls only, one phone per sheet. Update it to add messages and share the sheet."
-                            else -> "Script version $scriptVersion: calls, messages and shared sheets."
+                            scriptVersion < SheetsUploader.APP_CALLS_VERSION ->
+                                "Script version $scriptVersion: calls, messages and shared sheets. Update it to add WhatsApp calls."
+                            else -> "Script version $scriptVersion: calls, WhatsApp calls, messages and shared sheets."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -566,6 +574,74 @@ fun HostScreen(onOpenSettings: () -> Unit, onOpenGuide: () -> Unit, banner: @Com
             dismissButton = { TextButton(onClick = { showTimePicker = false }) { Text("Cancel") } },
             text = { TimePicker(state = state) },
         )
+    }
+}
+
+/** Turns recording WhatsApp calls on, and leads through what Android needs for it. */
+@Composable
+private fun WhatsAppCallsSection(settings: Settings, scriptVersion: Int) {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(settings.syncWhatsAppCalls) }
+    var allowed by remember { mutableStateOf(WhatsAppCallListener.allowed(context)) }
+    var contacts by remember { mutableStateOf(AppCallNumbers.contactsAllowed(context)) }
+    val contactsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contacts = it }
+    // Back from Android's settings.
+    LifecycleResumeEffect(Unit) {
+        allowed = WhatsAppCallListener.allowed(context)
+        contacts = AppCallNumbers.contactsAllowed(context)
+        onPauseOrDispose { }
+    }
+
+    Section("WhatsApp calls") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Record WhatsApp calls")
+                Text(
+                    "Voice and video calls from now on, added to your file and Google Sheet. Earlier calls can't be read.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = on, onCheckedChange = {
+                on = it
+                settings.syncWhatsAppCalls = it
+            })
+        }
+        if (on && !allowed) {
+            Text(
+                "One more step: WhatsApp shows calls only as notifications, so Call Sync needs notification access. It uses WhatsApp's " +
+                    "call notifications only and ignores all others.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Button(onClick = { Actions.openNotificationAccess(context) }) { Text("Allow notification access") }
+            if (Build.VERSION.SDK_INT >= 33) {
+                Text(
+                    "If Android says \"Restricted setting\": open App info, tap ⋮ at the top, choose \"Allow restricted settings\", then try again.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { Actions.openAppSettings(context) }) { Text("App info") }
+            }
+        }
+        if (on && allowed) {
+            if (settings.sheetsUrl.isNotEmpty() && scriptVersion in 1 until SheetsUploader.APP_CALLS_VERSION) {
+                Text(
+                    "Your Google Sheets script can't store WhatsApp calls yet. They wait on this phone until you update it (see the setup guide).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            if (!contacts) {
+                Text(
+                    "WhatsApp shows only the name of a saved contact. Allow contacts to add the number too; without it, the number is only " +
+                        "known for people with phone calls in the log.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = { contactsLauncher.launch(Manifest.permission.READ_CONTACTS) }) { Text("Allow contacts") }
+            }
+        }
     }
 }
 

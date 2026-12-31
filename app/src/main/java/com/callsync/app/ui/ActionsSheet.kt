@@ -96,7 +96,7 @@ fun ActionsSheet(
                 Spacer(Modifier.height(8.dp))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                ActionButton(AppIcons.Copy, "Copy") { done { Actions.copy(context, call.number) } }
+                ActionButton(AppIcons.Copy, "Copy") { done { Actions.copy(context, if (call.app.isEmpty() || call.dialable) call.number else call.title) } }
                 ActionButton(Icons.Default.Share, "Share") { done { Actions.share(context, call.number, call.name) } }
                 if (onOpenHistory != null) {
                     ActionButton(AppIcons.History, "History ($callCount)") { done(onOpenHistory) }

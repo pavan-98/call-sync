@@ -34,9 +34,9 @@ class ExportersTest {
         val out = ByteArrayOutputStream()
         CsvExporter.write(records, out, zone)
         val lines = out.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF").split("\r\n")
-        assertEquals("Date,Time,Day,Type,Number,Name,Duration,Duration (sec)", lines[0])
-        assertEquals("2026-12-03,10:15:00,Thu,Incoming,+919876543210,\"Ravi, Kumar\",0:02:05,125", lines[1])
-        assertEquals("2026-12-02,18:30:00,Wed,Outgoing,+919000000002,\"Asha \"\"Mom\"\" & <Co>\",1:02:05,3725", lines[3])
+        assertEquals("Date,Time,Day,Type,Number,Name,Duration,Duration (sec),App", lines[0])
+        assertEquals("2026-12-03,10:15:00,Thu,Incoming,+919876543210,\"Ravi, Kumar\",0:02:05,125,", lines[1])
+        assertEquals("2026-12-02,18:30:00,Wed,Outgoing,+919000000002,\"Asha \"\"Mom\"\" & <Co>\",1:02:05,3725,", lines[3])
     }
 
     @Test
@@ -55,7 +55,7 @@ class ExportersTest {
         val sheet1 = entries.getValue("xl/worksheets/sheet1.xml")
         assertTrue(sheet1.contains("Asha &quot;Mom&quot; &amp; &lt;Co&gt;"))
         assertTrue(sheet1.contains("<t xml:space=\"preserve\">+919876543210</t>"))
-        assertTrue(sheet1.contains("<autoFilter ref=\"A1:H4\"/>"))
+        assertTrue(sheet1.contains("<autoFilter ref=\"A1:I4\"/>"))
     }
 
     @Test

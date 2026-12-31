@@ -37,10 +37,10 @@ object PdfExporter {
     private data class Col(val title: String, val x: Float, val width: Float)
 
     private val cols = listOf(
-        Col("Time", MARGIN, 58f),
-        Col("Type", MARGIN + 58f, 80f),
-        Col("Number", MARGIN + 138f, 125f),
-        Col("Name", MARGIN + 263f, 200f),
+        Col("Time", MARGIN, 48f),
+        Col("Type", MARGIN + 48f, 120f),
+        Col("Number", MARGIN + 168f, 110f),
+        Col("Name", MARGIN + 278f, 185f),
         Col("Duration", MARGIN + 463f, 60f),
     )
     private val messageCols = cols.take(4)
@@ -122,7 +122,7 @@ object PdfExporter {
                 val paint = if (r.type == CallTypes.MISSED) missed else body
                 val values = listOf(
                     dt.format(Columns.TIME),
-                    CallTypes.label(r.type),
+                    listOf(CallTypes.label(r.type), r.app).filter { it.isNotEmpty() }.joinToString(" · "),
                     r.number,
                     r.name,
                     Columns.formatDuration(r.durationSec),

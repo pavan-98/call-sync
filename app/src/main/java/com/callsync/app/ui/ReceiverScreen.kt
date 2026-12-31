@@ -268,6 +268,8 @@ private fun CallLogScreen(
     val swipeLeft = remember { settings.swipeLeftAction }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    /** Only calls made with WhatsApp; the button shows once the sheet has any. */
+    var appOnly by rememberSaveable { mutableStateOf(false) }
     var dateFilter by rememberSaveable(saver = DATE_FILTER_SAVER) { mutableStateOf(DateFilter()) }
     var sheetCall by remember { mutableStateOf<RemoteCall?>(null) }
     var messageFilter by rememberSaveable { mutableStateOf(MessageFilter.ALL) }
@@ -314,12 +316,14 @@ private fun CallLogScreen(
         }
     }
     val messageDays = remember(shownMessages) { shownMessages.groupBy { it.date?.toString() ?: it.dateText } }
-    val shown = remember(scoped, query, filter, dateFilter) {
+    val hasAppCalls = remember(scoped) { scoped.any { it.app.isNotEmpty() } }
+    val onlyApps = appOnly && hasAppCalls
+    val shown = remember(scoped, query, filter, dateFilter, onlyApps) {
         val today = LocalDate.now()
         val q = query.trim().lowercase(Locale.getDefault())
         val digits = q.filter { it.isDigit() }
         scoped.filter { c ->
-            filter.matches(c.kind) && dateFilter.matches(c.date, today) && (
+            filter.matches(c.kind) && (!onlyApps || c.app.isNotEmpty()) && dateFilter.matches(c.date, today) && (
                 q.isEmpty() ||
                     c.name.lowercase(Locale.getDefault()).contains(q) ||
                     c.number.lowercase(Locale.getDefault()).contains(q) ||
@@ -427,6 +431,9 @@ private fun CallLogScreen(
                 } else {
                     Filter.entries.forEach { f ->
                         FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text(f.label) }, shape = pillOr(FilterChipDefaults.shape))
+                    }
+                    if (hasAppCalls) {
+                        FilterChip(selected = onlyApps, onClick = { appOnly = !onlyApps }, label = { Text("WhatsApp") }, shape = pillOr(FilterChipDefaults.shape))
                     }
                 }
             }

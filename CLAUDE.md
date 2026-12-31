@@ -1,11 +1,11 @@
 # Call Sync – notes for Claude
 
 Android app (Kotlin, Jetpack Compose, no third-party libraries beyond AndroidX) that copies a host
-phone's call log (and, from 1.6.0, its SMS) to a Google Sheet through an Apps Script web app, and
+phone's call log (and, from 1.6.0, its SMS; from 1.7.0, WhatsApp calls) to a Google Sheet through an Apps Script web app, and
 shows that sheet as a call log on receiver phones. See README.md for the user-facing guide.
 
 - Build: `./gradlew :app:assembleDebug`. Tests: `./gradlew :app:testDebugUnitTest`.
-- Script: `apps-script/Code.gs` (current, v2). `apps-script/Code-v1.gs` is the old script, kept for reference.
+- Script: `apps-script/Code.gs` (current, v3). `apps-script/Code-v1.gs` is the old script, kept for reference.
   Script tests: `node apps-script/test/code.test.js`.
 - Sheet columns are found **by header name** on both sides; new columns go at the **end** so older
   apps and receivers keep working.
@@ -83,3 +83,22 @@ Tick an item (`[x]`) once it is done and tested.
 - [x] Script replies with `sheet` (a code, `SheetTag` / `sheetTag_`), `callRows`, `messageRows`; still version 2
 - [x] Tests (`DiagnosticsTest`, `DiagnosticLogTest`, script), README, setup guide, CHANGELOG 1.6.2
 - [x] Fix: rows dated in the future never count as the newest (`CallDatabase.latestDate(now)`, `Incremental.plan(today)`); the host re-reads everything once (`callsReread`, `messagesReread`); `FutureDateTest`
+
+## 1.7.0: WhatsApp calls — to-do
+
+### Host
+- [x] `appcalls/AppCallTracker`: turns WhatsApp's notifications into calls (plain Kotlin); a call ends once its notifications are gone for 3 s, as WhatsApp swaps ringing and running
+- [x] `WhatsAppCallListener`: notification access; only `com.whatsapp` and `com.whatsapp.w4b`, only calls, only while the switch is on
+- [x] Number of a saved contact: contacts if allowed, else phone calls with that name; never guessed between several
+- [x] `calls.app` (database version 3); `latestDate` counts phone calls only, so the call log is still read in full
+- [x] Host screen: switch, notification access, "Restricted setting" help, contacts
+- [x] Diagnostic log: state, findings, and the shape of call notifications (`CallText.forLog`, never names)
+- [ ] Try on a real phone: check the texts and fields WhatsApp uses, from a diagnostic log
+
+### Sheet, file and receiver
+- [x] Script version 3: `App` column at the end; WhatsApp calls wait on the host for it (`APP_CALLS_VERSION`)
+- [x] App column in Excel and CSV, next to the type in PDF
+- [x] Receiver: app on each call, WhatsApp filter, notifications; callers without a number told apart by name
+
+### Later
+- [ ] Calls of other apps; messages of WhatsApp and other apps (received ones only)

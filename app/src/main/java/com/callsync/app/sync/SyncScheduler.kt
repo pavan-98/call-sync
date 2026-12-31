@@ -32,6 +32,7 @@ object SyncScheduler {
     const val RECEIVER_CHECK = "receiver-check"
     private const val HOST_MESSAGES = "host-messages"
     private const val HOST_NEW_SMS = "host-new-sms"
+    private const val HOST_APP_CALL = "host-app-call"
 
     /**
      * Schedules the work this phone's role needs and cancels the rest. With [replace] = false existing
@@ -58,7 +59,7 @@ object SyncScheduler {
     /** What Android's scheduler has queued for each kind of background work (for the diagnostic log). Waits for its answer. */
     fun queued(context: Context): Map<String, List<WorkInfo>> {
         val wm = WorkManager.getInstance(context)
-        return listOf(HOST_UPLOAD, HOST_AFTER_CALL, HOST_MESSAGES, HOST_NEW_SMS, RECEIVER_CHECK)
+        return listOf(HOST_UPLOAD, HOST_AFTER_CALL, HOST_MESSAGES, HOST_NEW_SMS, HOST_APP_CALL, RECEIVER_CHECK)
             .associateWith { wm.getWorkInfosForUniqueWork(it).get(10, TimeUnit.SECONDS) }
     }
 
@@ -142,6 +143,23 @@ object SyncScheduler {
             OneTimeWorkRequestBuilder<SyncWorker>()
                 .setInitialDelay(Duration.ofSeconds(8))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
+
+    /** A WhatsApp call was recorded: sync in a few seconds, like after a phone call. */
+    fun syncAppCalls(context: Context) {
+        val settings = Settings(context)
+        if (settings.role != Role.HOST || !settings.autoSync || !settings.uploadAfterCall) return
+        val network = if (settings.sheetsUrl.isEmpty()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            HOST_APP_CALL,
+            // Replaces a sync still waiting to run or to try again; everything not uploaded yet is sent anyway.
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInitialDelay(Duration.ofSeconds(5))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build(),
         )

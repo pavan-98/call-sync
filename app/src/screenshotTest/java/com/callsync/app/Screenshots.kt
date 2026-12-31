@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.performTouchInput
 import androidx.activity.ComponentActivity
@@ -169,7 +170,7 @@ class Screenshots {
             askedMessages = true
             onboarded = true
             phoneName = "Shop"
-            scriptVersion = 2
+            scriptVersion = 3
             lastSyncAt = System.currentTimeMillis() - 30 * 60_000
             lastSyncOk = true
             lastSyncMessage = "16 new calls, 16 total · 6 new messages · saved CallRecords.xlsx · Google Sheets +16 calls, +6 messages"
@@ -325,6 +326,36 @@ class Screenshots {
         }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(path("12-expressive"))
+    }
+
+    @Test fun s16_whatsAppCalls() {
+        val today = LocalDate.now()
+        File(app.filesDir, "receiver/home.csv").writeText(
+            "Date,Time,Type,Number,Name,Duration (sec),ID,Phone,Phone ID,App\n" +
+                "$today,16:58:00,Missed,+919876500022,Priya Nair,0,w1,Home,phome,WhatsApp\n" +
+                "$today,16:20:00,Outgoing,+919876500100,Mom,1260,w2,Home,phome,WhatsApp video\n" +
+                "$today,14:10:00,Incoming,Unknown,Suresh (Plumber),75,w3,Home,phome,WhatsApp\n",
+        )
+        val vm = receiverVm()
+        rule.setContent { AppTheme { ReceiverScreen(vm, banner = {}, onOpenSettings = {}, onOpenContact = {}, onEditQuickTexts = {}) } }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(path("16-whatsapp-calls"))
+        rule.onNodeWithText("WhatsApp").performScrollTo().performClick()
+        rule.waitForIdle()
+        check(rule.onAllNodesWithText("Arjun Sharma").fetchSemanticsNodes().isEmpty()) { "phone calls are still listed" }
+        rule.onNodeWithText("Suresh (Plumber)").assertExists()
+    }
+
+    /** Not in the README: the steps after turning WhatsApp calls on. */
+    @Test fun hostAsksForNotificationAccess() {
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.READ_CALL_LOG)
+        Settings(app).syncWhatsAppCalls = true
+        rule.setContent { AppTheme { HostScreen(onOpenSettings = {}, onOpenGuide = {}, banner = {}) } }
+        rule.onNodeWithText("Allow notification access").performScrollTo().assertExists()
+        rule.onRoot().captureRoboImage("build/host-whatsapp.png")
+        rule.onNodeWithText("Allow notification access").performClick()
+        val opened = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        check(opened.action == android.provider.Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS) { "opened $opened" }
     }
 
     @Test fun s13_messages() {

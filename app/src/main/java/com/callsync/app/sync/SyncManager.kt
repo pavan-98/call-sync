@@ -27,7 +27,8 @@ import java.util.concurrent.TimeUnit
 
 /**
  * One sync run:
- *  1. copy new calls from the phone's call log (and, when turned on, new text messages) into the local database,
+ *  1. copy new calls from the phone's call log (and, when turned on, new text messages) into the local database
+ *     (WhatsApp calls are put there as they end, by [com.callsync.app.appcalls.WhatsAppCallListener]),
  *  2. rewrite the single export file (complete history) inside the app,
  *  3. copy it over the file in the folder the user picked,
  *  4. optionally append new calls (and text messages) to Google Sheets.
@@ -77,7 +78,11 @@ class SyncManager(context: Context) {
             "Call log read ${if (since == 0L) "in full" else "from " + time(since)}: ${read.size} calls, newest ${time(read.maxOfOrNull { it.date })}, $added new. " +
                 "Stored: $total, newest before this sync ${time(newestStored)}, ${db.pendingCount()} waiting to be uploaded",
         )
-        val parts = mutableListOf("$added new call${if (added == 1) "" else "s"}, $total total")
+        // WhatsApp calls stored since the file was last written.
+        val appCalls = db.appCallCount()
+        val newAppCalls = (appCalls - settings.fileAppCalls).coerceAtLeast(0)
+        val newCalls = added + newAppCalls
+        val parts = mutableListOf("$newCalls new call${if (newCalls == 1) "" else "s"}, $total total")
         var ok = true
         var retryable = false
 
@@ -105,11 +110,12 @@ class SyncManager(context: Context) {
         val existing = File(exportDir(ctx), settings.fileName)
         val folderCurrent = settings.folderUri == null || settings.documentUri != null
         val fileMessages = settings.fileIncludesMessages && readMessages
-        val nothingNew = added == 0 && (addedMessages == 0 || !fileMessages)
+        val nothingNew = added == 0 && appCalls == settings.fileAppCalls && (addedMessages == 0 || !fileMessages)
         val local = if (nothingNew && existing.exists() && folderCurrent) {
             null
         } else {
             writeLocalFile(ctx, settings.format, settings.fileName, db.all(), if (fileMessages) db.allMessages() else emptyList())
+                .also { settings.fileAppCalls = appCalls }
         }
 
         if (local != null) settings.folderUri?.let { folder ->
@@ -152,13 +158,15 @@ class SyncManager(context: Context) {
         // The script's version decides whether messages can be sent. Asked once, then again now and
         // then while it is the old script (it may have been updated in the meantime).
         val stale = System.currentTimeMillis() - settings.scriptCheckedAt > TimeUnit.HOURS.toMillis(6)
-        if (settings.scriptVersion == 0 || (settings.scriptVersion < SheetsUploader.MESSAGES_VERSION && stale)) {
+        val appCallsWait = db.pendingAppCallCount() > 0 && settings.scriptVersion < SheetsUploader.APP_CALLS_VERSION
+        if (settings.scriptVersion == 0 || (settings.scriptVersion < SheetsUploader.MESSAGES_VERSION && stale) || appCallsWait) {
             val reply = SheetsUploader.probe(url, phone)
             AppLog.i(AppLog.HOST, "Asked the script for its version: ${reply.describe()}")
             noteVersion(reply.version)
         }
         while (true) {
-            val batch = db.pendingUpload(500)
+            // WhatsApp calls wait for a script that can tell them from phone calls.
+            val batch = db.pendingUpload(500, appCalls = settings.scriptVersion >= SheetsUploader.APP_CALLS_VERSION)
             if (batch.isEmpty()) break
             val reply = SheetsUploader.upload(url, phone, batch.map { it.second })
             logUpload("calls", batch.map { it.second.date }, reply)
@@ -181,6 +189,8 @@ class SyncManager(context: Context) {
             append("Google Sheets +$calls call${if (calls == 1) "" else "s"}")
             if (messages && canSendMessages) append(", +$sentMessages message${if (sentMessages == 1) "" else "s"}")
             if (messages && !canSendMessages) append(" (update the Google Sheets script to upload text messages)")
+            val waiting = if (settings.scriptVersion < SheetsUploader.APP_CALLS_VERSION) db.pendingAppCallCount() else 0
+            if (waiting > 0) append(" ($waiting WhatsApp call${if (waiting == 1) "" else "s"} waiting: update the Google Sheets script to upload them)")
         }
     }
 

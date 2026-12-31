@@ -43,6 +43,10 @@ object Checks {
         val script: ScriptAnswer?,
         val backgroundRestricted: Boolean,
         val uploadQueued: Boolean,
+        /** Recording WhatsApp calls is turned on; Android allows it; and the calls that wait for a newer script. */
+        val whatsAppOn: Boolean = false,
+        val notificationsAllowed: Boolean = true,
+        val appCallsWaitForScript: Int = 0,
     )
 
     fun host(s: Host): List<String> = buildList {
@@ -75,6 +79,12 @@ object Checks {
             }
         }
         if (s.messagesOn && !s.smsAllowed) add("Text messages are turned on, but Android doesn't allow Call Sync to read them.")
+        if (s.whatsAppOn && !s.notificationsAllowed) {
+            add("Recording WhatsApp calls is turned on, but Call Sync has no notification access, so none are recorded.")
+        }
+        if (s.appCallsWaitForScript > 0) {
+            add("${count(s.appCallsWaitForScript, "WhatsApp call")} not uploaded because the Google Sheets script is an older version: update it.")
+        }
         if (!s.autoSync) {
             add("Automatic updates are off: calls are only uploaded when Sync now is tapped.")
         } else {

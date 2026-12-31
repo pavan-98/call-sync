@@ -2,6 +2,19 @@
 
 All notable changes to Call Sync. The section for a version becomes its release notes on GitHub and in the app's update dialog.
 
+## [1.7.0]
+
+### New
+- **WhatsApp calls** (host): turn on **Record WhatsApp calls** on the host screen and allow *notification access*. Voice and video calls made from then on, with WhatsApp or WhatsApp Business, are added to the file and the Google Sheet: who, when, incoming / outgoing / missed, and how long.
+- WhatsApp doesn't share its call history, so Call Sync reads the notification WhatsApp shows during a call. It uses WhatsApp's call notifications only and ignores all others. Earlier calls can't be read, and the length can be a few seconds off.
+- WhatsApp shows only the name of a saved contact. Allow *contacts* (optional) to add the number; otherwise it is taken from phone calls with that person, if there are any.
+- **Receivers** show *WhatsApp* on these calls and in notifications (*"Missed WhatsApp call · Priya Nair"*), with a **WhatsApp** button to list only them.
+- The file and the sheet have a new last column, **App**: *WhatsApp* or *WhatsApp video*, empty for phone calls.
+
+### Changed
+- **The Google Sheets script is now version 3.** Paste the new one into your sheet to upload WhatsApp calls (same sheet, same URL; see the setup guide). Until then they wait on the host, and everything else keeps working with the old script.
+- The diagnostic log says whether WhatsApp calls can be recorded, and what WhatsApp's call notifications looked like, without names or numbers.
+
 ## [1.6.2]
 
 ### Fixed

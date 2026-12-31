@@ -5,6 +5,8 @@
     <!-- Hosts: only when "Sync text messages" or "Include text messages" is turned on; asked for at that moment. -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <!-- Hosts: only to find the number of a saved contact in a WhatsApp call; asked for when the user taps "Allow contacts". -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Only used when "Call directly" is turned on in Settings; asked for at that moment. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -46,6 +48,16 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+
+        <!-- Hosts: records WhatsApp calls. Runs only once the user allows notification access. -->
+        <service
+            android:name=".appcalls.WhatsAppCallListener"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

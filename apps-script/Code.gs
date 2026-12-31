@@ -1,5 +1,5 @@
 /**
- * Call Sync -> Google Sheets receiver. Script version 2.
+ * Call Sync -> Google Sheets receiver. Script version 3.
  *
  * Copyright (C) 2026 Pavan Kalyan Neerukonda. https://github.com/pavan-98/call-sync
  * Free software under the GNU General Public License, version 3 or later: you may share and change
@@ -21,16 +21,17 @@
  *
  * Several phones can upload to the same sheet: paste the same URL into each phone. Every row says
  * which phone it came from (columns "Phone" and "Phone ID"). Text messages go to a "Messages" tab.
+ * Calls made with WhatsApp say so in the column "App"; it is empty for phone calls.
  * Each call or message is stored once: rows the sheet already has are skipped.
  *
  * Works with every version of the app: rows from older apps (no phone, no messages) are stored as before.
  */
 const TOKEN = '';
 
-const SCRIPT_VERSION = 2;
+const SCRIPT_VERSION = 3;
 const CALLS_TAB = 'Call Records';
 const MESSAGES_TAB = 'Messages';
-const CALL_HEADERS = ['Date', 'Time', 'Day', 'Type', 'Number', 'Name', 'Duration', 'Duration (sec)', 'ID', 'Phone', 'Phone ID'];
+const CALL_HEADERS = ['Date', 'Time', 'Day', 'Type', 'Number', 'Name', 'Duration', 'Duration (sec)', 'ID', 'Phone', 'Phone ID', 'App'];
 const MESSAGE_HEADERS = ['Date', 'Time', 'Day', 'Type', 'Number', 'Name', 'Message', 'ID', 'Phone', 'Phone ID'];
 /** Columns kept as numbers; every other cell is plain text, so numbers, dates and codes stay as written. */
 const NUMBER_COLUMNS = ['Duration (sec)'];

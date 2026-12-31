@@ -16,6 +16,8 @@ data class CallRecord(
     /** One of the [CallTypes] values (same numbers as android.provider.CallLog.Calls.TYPE). */
     val type: Int,
     val durationSec: Long,
+    /** The app the call was made with, e.g. "WhatsApp" or "WhatsApp video"; empty for a phone call. */
+    val app: String = "",
 ) {
     /** Stable id used to avoid duplicates (in the local database and in Google Sheets). */
     val key: String get() = "${date}_$number"
@@ -46,13 +48,13 @@ object CallTypes {
 
 /** Column layout shared by every export format and the Google Sheets upload. */
 object Columns {
-    val HEADERS = listOf("Date", "Time", "Day", "Type", "Number", "Name", "Duration", "Duration (sec)")
+    val HEADERS = listOf("Date", "Time", "Day", "Type", "Number", "Name", "Duration", "Duration (sec)", "App")
 
     val DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
     val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
     val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
 
-    /** Cell values in [HEADERS] order. Strings stay strings; the last column is a number. */
+    /** Cell values in [HEADERS] order. Strings stay strings; the seconds are a number. */
     fun cells(r: CallRecord, zone: ZoneId): List<Any> {
         val dt = r.dateTime(zone)
         return listOf(
@@ -64,6 +66,7 @@ object Columns {
             r.name,
             formatDuration(r.durationSec),
             r.durationSec,
+            r.app,
         )
     }
 

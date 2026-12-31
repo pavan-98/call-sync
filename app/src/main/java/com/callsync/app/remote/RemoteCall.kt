@@ -28,6 +28,8 @@ data class RemoteCall(
     val phoneName: String = "",
     /** The phone shown in the app (see [com.callsync.app.data.Phones]); set when the calls are loaded. */
     val phoneId: String = sourceId,
+    /** The sheet's App column: "WhatsApp" or "WhatsApp video"; empty for phone calls and in older sheets. */
+    val app: String = "",
 ) {
     /** Unique across phones: two sheets, or two phones in one sheet, can use the same IDs. */
     val uid: String get() = "$sourceId|$phoneKey|$id"
@@ -39,8 +41,13 @@ data class RemoteCall(
 
     val title: String get() = name.ifBlank { number }
 
-    /** Same value for every call with this person, however the number was written. */
-    val contactKey: String get() = com.callsync.app.contact.PhoneNumbers.key(number)
+    /**
+     * Same value for every call with this person, however the number was written. A WhatsApp call can
+     * have a name only: then the name tells people apart.
+     */
+    val contactKey: String
+        get() = if (app.isNotEmpty() && name.isNotBlank() && number.none { it.isDigit() }) "name:" + name.trim().lowercase(Locale.ROOT)
+        else com.callsync.app.contact.PhoneNumbers.key(number)
 
     enum class Kind {
         INCOMING, OUTGOING, MISSED, REJECTED, OTHER;
@@ -89,6 +96,8 @@ object SheetTable {
         val durationSec = col("duration (sec)", "duration sec", "seconds")
         val id = col("id")
         val phoneKey = col("phone id")
+        // Only next to "ID", as in Call Sync's own sheets: a sheet made by hand can use "App" for anything.
+        val app = if (id >= 0) col("app") else -1
         // "Phone" can also mean the number in sheets made by hand; it names the host only next to "Phone ID".
         val phoneName = if (phoneKey >= 0) header.indexOf("phone").takeIf { it != number } ?: -1 else -1
 
@@ -114,6 +123,7 @@ object SheetTable {
                     sourceId = sourceId,
                     phoneKey = r.at(phoneKey),
                     phoneName = r.at(phoneName),
+                    app = r.at(app),
                 )
             }
             .sortedWith(NEWEST_FIRST)

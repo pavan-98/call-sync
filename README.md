@@ -8,7 +8,7 @@
 
 Call Sync is an Android app that keeps a record of your phone calls and text messages and shares it through Google Sheets.
 
-- A **host** phone reads its call log through the day (every 15 minutes to once a day, and right after each call). It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**. If you allow it, it also uploads its **text messages (SMS)** within seconds of each one.
+- A **host** phone reads its call log through the day (every 15 minutes to once a day, and right after each call). It keeps **one Excel, CSV or PDF file** with every call, and can **upload new calls to a Google Sheet**. If you allow it, it also uploads its **text messages (SMS)** within seconds of each one, and records **WhatsApp calls**.
 - A **receiver** phone opens that Google Sheet and shows the calls as a **call log** and the texts as a **message list**, and **notifies you about new missed calls and messages**. Tap a call to dial, swipe right to call, swipe left to message.
 - A receiver can follow **up to 3 host phones** and shows their calls together, or one phone at a time. Each host can have its own sheet, or several hosts can **share one sheet**.
 
@@ -34,8 +34,8 @@ You can use just the host (to keep a file) or host + receivers. The first time y
 | <img src="docs/screenshots/2-host.png" width="200" alt="Host screen"> | <img src="docs/screenshots/1-role-picker.png" width="200" alt="Role picker"> | <img src="docs/screenshots/7-settings.png" width="200" alt="Settings"> | <img src="docs/screenshots/8-about.png" width="200" alt="About"> |
 | **Date filter** | **What's new** | **One phone's calls** | **Material 3 Expressive** |
 | <img src="docs/screenshots/10-date-filter.png" width="200" alt="Date filter"> | <img src="docs/screenshots/9-whats-new.png" width="200" alt="What's new"> | <img src="docs/screenshots/11-phone-filter.png" width="200" alt="Call log showing one phone's calls"> | <img src="docs/screenshots/12-expressive.png" width="200" alt="Call log in Material 3 Expressive style"> |
-| **Text messages** | **Welcome** | **Google Sheets setup** | |
-| <img src="docs/screenshots/13-messages.png" width="200" alt="Text messages on a receiver"> | <img src="docs/screenshots/14-welcome.png" width="200" alt="Welcome screen"> | <img src="docs/screenshots/15-setup-guide.png" width="200" alt="Google Sheets setup guide"> | |
+| **Text messages** | **Welcome** | **Google Sheets setup** | **WhatsApp calls** |
+| <img src="docs/screenshots/13-messages.png" width="200" alt="Text messages on a receiver"> | <img src="docs/screenshots/14-welcome.png" width="200" alt="Welcome screen"> | <img src="docs/screenshots/15-setup-guide.png" width="200" alt="Google Sheets setup guide"> | <img src="docs/screenshots/16-whatsapp-calls.png" width="200" alt="WhatsApp calls on a receiver"> |
 
 <sub>Screenshots use made-up demo data.</sub>
 
@@ -101,6 +101,16 @@ The **Status** card shows how many calls are stored, how the last sync went and 
 
 **Text messages** are uploaded within a few seconds of arriving or being sent (Android tells Call Sync about each new SMS), as well as at every sync. Both received and sent SMS are included, one-time codes too. MMS and chat apps (WhatsApp, RCS chats) are not.
 
+**WhatsApp calls** (optional): turn on **Record WhatsApp calls** on the host screen, then tap **Allow notification access** and switch Call Sync on.
+
+- If Android says *"Restricted setting"* (Android 13 and later, for apps installed from a file): tap **App info**, then **⋮** at the top → **Allow restricted settings**, and try again.
+- WhatsApp shows only the name of a saved contact. Tap **Allow contacts** to add the number too. Without it, the number is only known for people who have phone calls in the log.
+- WhatsApp keeps its call history to itself, so Call Sync reads the notification WhatsApp shows during a call. That means:
+  - Only calls made after you turned it on are recorded, with WhatsApp or WhatsApp Business.
+  - The length can be a few seconds off. A call you declined, or answered on another device, shows as *Missed*.
+  - Calls missed while the phone was offline are recorded one by one only if WhatsApp announces them one by one, not as *"3 missed calls"*.
+- If your sheet was set up before version 1.7.0, [update its script](#37-updating-a-sheet-made-with-an-older-version). Until then the calls wait on the phone.
+
 **Why the host keeps its own copy:** Android only keeps the most recent few hundred calls in its call log. Call Sync stores every call it has seen, so the file and the sheet keep calls that Android has already deleted.
 
 ---
@@ -155,13 +165,13 @@ Edits to the script only take effect after **Deploy → Manage deployments → �
 
 ### 3.7 Updating a sheet made with an older version
 
-Sheets made before 1.6.0 use the old script (calls only, one phone). They keep working: the app sends them calls as before, and says *"update the script to also upload messages"* when messages are on. To upgrade the **same** sheet, with the same URL and nothing lost:
+Sheets made before 1.6.0 use the old script (calls only, one phone). They keep working: the app sends them calls as before, and says *"update the script to also upload messages"* when messages are on. Sheets made before 1.7.0 have version 2, which stores everything but WhatsApp calls. To upgrade the **same** sheet, with the same URL and nothing lost:
 
 1. Open the sheet → **Extensions → Apps Script**, delete the old code and paste the new [`Code.gs`](apps-script/Code.gs). Set the same `TOKEN` again if you had one. **Save**.
-2. Optional: pick **setup** in the function list and click **Run**. It adds the *Phone* and *Phone ID* columns and the *Messages* tab (the next upload does this anyway). After that the sheet also has a **Call Sync → Set up / upgrade this sheet** menu.
+2. Optional: pick **setup** in the function list and click **Run**. It adds the missing columns (*Phone*, *Phone ID*, *App*) and the *Messages* tab (the next upload does this anyway). After that the sheet also has a **Call Sync → Set up / upgrade this sheet** menu.
 3. **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**.
 
-On its next sync the host notices the new script and sends its calls once more; the script marks the rows it already has as that phone's instead of adding them twice. The old script is kept in the repository as [`Code-v1.gs`](apps-script/Code-v1.gs).
+On its next sync the host notices the new script. Coming from the first script, it sends its calls once more; the script marks the rows it already has as that phone's instead of adding them twice. The old script is kept in the repository as [`Code-v1.gs`](apps-script/Code-v1.gs).
 
 ---
 
@@ -211,6 +221,7 @@ The first sheet you connected is *Phone 1*; rename it in **Settings → Phones �
   - **Call**, **SMS**, **WhatsApp**, **Add to contacts**, **Copy** and **Share** the number, and **History**.
   - **Quick texts:** ready-made messages such as *"Sorry, I missed your call. I'll call you back soon."* Pick *Send with SMS* or *Send with WhatsApp*, tap a message, and it opens ready to send. Edit the list in **Settings → Quick texts**.
 - **Contact history:** tap the round icon on the left of a call to see every call with that person (however the number was written), with totals for calls, incoming, outgoing, missed and talk time. With several phones it includes the calls on every phone and shows how many were on each.
+- **WhatsApp calls** say *WhatsApp* or *WhatsApp video* next to the type. Once the sheet has any, a **WhatsApp** button next to the type filters lists only those. Tapping one calls the number with your phone app; long-press for WhatsApp. If only the name is known, there is nothing to dial.
 - **Search:** type part of a name or number.
 - **Filter by type:** *All*, *Missed*, *Incoming*, *Outgoing*.
 - **Filter by date:** tap **📅 Date** for *Today*, *Yesterday*, *Last 7 days*, *Last 30 days* or *This month*, or **Pick dates…** to choose one day or a range in a calendar. Tap **✕** on the chip to show every date again. Date, type and search work together.
@@ -276,7 +287,7 @@ Development builds ("Call Sync (dev)") don't update themselves.
 
 ## 7. The file and the sheet
 
-**Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec)`. The sheet also has `ID`, `Phone` and `Phone ID` columns.
+**Columns** (file and sheet): `Date, Time, Day, Type, Number, Name, Duration, Duration (sec), App`. *App* is *WhatsApp* or *WhatsApp video*, and empty for phone calls. The sheet also has `ID`, `Phone` and `Phone ID` columns, before *App*.
 
 **Text messages** (sheet tab *Messages*, and the file if **Include text messages** is ticked): `Date, Time, Day, Type, Number, Name, Message`. *Type* is Received or Sent; *Name* is taken from calls with the same number. The sheet adds `ID`, `Phone` and `Phone ID`.
 
@@ -306,6 +317,8 @@ Columns are found by their header name, so you can add your own columns at the e
 | Host: *"wrong token"* | The `?token=` in the app doesn't match `TOKEN` in the script (3.5). |
 | Host: *"update the script to also upload messages"* | The sheet still has the old script. Paste the new one into it ([3.7](#37-updating-a-sheet-made-with-an-older-version)). Calls keep uploading in the meantime. |
 | Host: *"text messages not allowed"* | Android's SMS permission was refused. Turn the **Text messages** switch off and on again, or Settings → Apps → Call Sync → Permissions → SMS → Allow. |
+| Host: WhatsApp calls aren't recorded | On the host screen, check that **Record WhatsApp calls** is on and doesn't ask for notification access. Set battery usage to **Unrestricted**, and check that WhatsApp's own call notifications aren't turned off. If a call is still missing or wrong, save a [diagnostic log](#diagnostic-log) right after one. |
+| Host: *"… WhatsApp calls waiting: update the Google Sheets script"* | The sheet's script is older than version 3. Paste the new one into it ([3.7](#37-updating-a-sheet-made-with-an-older-version)). |
 | Host: *"Google Sheets upload failed … will retry"* | Usually no internet. Calls are sent at the next sync. |
 | Host: script changes have no effect | Deploy a **new version** of the existing deployment (3.6). |
 | Receiver: *"Google didn't share this sheet…"* | In the sheet: **Share → General access → Anyone with the link (Viewer)**. |
@@ -355,7 +368,7 @@ After that come the state of the phone and the log itself: every sync, upload, d
 - **The script URL** lets anyone who has it add rows. Use a [token](#35-optional-protect-the-sheet-with-a-token) if that matters to you.
 - **On the phone:** the app's database and settings are private to the app and excluded from Android backups.
 - **The diagnostic log** stays on the phone until you save and share it, and leaves out numbers, names, message texts and links. It does include the phone's model, Android version, Phone ID, and the times and counts of calls.
-- **Permissions:** hosts need *call logs*, and *SMS* (read and receive) only if you turn on text messages or include them in the file. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. On Android 8 and 9, saving the diagnostic log to Downloads needs *storage*. Nothing else.
+- **Permissions:** hosts need *call logs*, and *SMS* (read and receive) only if you turn on text messages or include them in the file. **Record WhatsApp calls** needs *notification access*, which lets an app see every notification: Call Sync looks at WhatsApp's call notifications only, and does nothing with it while the switch is off. *Contacts* is optional, only to find the number of a WhatsApp caller. Receivers use *notifications* for new-call alerts, and *phone calls* only if you turn on **Call directly**. On Android 8 and 9, saving the diagnostic log to Downloads needs *storage*. Nothing else.
 - **Network:** besides your Google Sheet, the only connection is the update check to GitHub (`api.github.com`), which sends nothing about you or your calls. Turn it off in Settings if you like.
 
 ---
@@ -492,12 +505,13 @@ To check the receiver against a real sheet (keep real links out of the code):
 | `…/sync/` | Host sync: read → store → write file → copy to folder → Google Sheets; background schedules for both roles |
 | `…/remote/` | Receiver: share-link parsing, sheet download (full or last few days), CSV parsing, offline copy, background check |
 | `…/notify/` | Receiver: new-call notifications |
+| `…/appcalls/` | Host: records WhatsApp calls from WhatsApp's notifications |
 | `…/contact/` | Phone number matching and WhatsApp number formatting |
 | `…/diag/` | The diagnostic log: writing it, the checks for what looks wrong, saving it to Downloads |
 | `…/update/` | Update check and download from GitHub releases |
 | `…/ui/` | Screens (Jetpack Compose): welcome, role picker, host, receiver call log, contact history, actions sheet, settings, quick texts, about |
 | `app/src/screenshotTest/` | Renders the README screenshots with demo data |
-| `apps-script/Code.gs` | Google Apps Script (version 2) that receives uploads into the sheet: calls, messages, several phones |
+| `apps-script/Code.gs` | Google Apps Script (version 3) that receives uploads into the sheet: calls, WhatsApp calls, messages, several phones |
 | `apps-script/Code-v1.gs` | The old script (calls only), kept for reference |
 | `apps-script/test/code.test.js` | Tests for the script with a fake SpreadsheetApp: `node apps-script/test/code.test.js` |
 | `docs/google-sheets-setup.md` | The setup guide, also bundled in the app |

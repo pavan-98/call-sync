@@ -44,7 +44,7 @@ object XlsxExporter {
         entry("xl/workbook.xml", workbook(names, calls.size))
         entry("xl/_rels/workbook.xml.rels", workbookRels(names.size))
         entry("xl/styles.xml", styles())
-        entry("xl/worksheets/sheet1.xml", sheet(calls, listOf(12, 10, 6, 18, 18, 28, 10, 14)))
+        entry("xl/worksheets/sheet1.xml", sheet(calls, listOf(12, 10, 6, 18, 18, 28, 10, 14, 16)))
         entry("xl/worksheets/sheet2.xml", sheet(summary, listOf(12, 6, 12, 10, 10, 10, 18, 11, 15)))
         if (messages.isNotEmpty()) {
             val rows = listOf(MessageColumns.HEADERS) + messages.map { MessageColumns.cells(it, zone) }
@@ -75,7 +75,7 @@ object XlsxExporter {
 <sheets>
 """ + names.mapIndexed { i, name -> """<sheet name="${xml(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>
 """ }.joinToString("") + """</sheets>
-<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Calls!${'$'}A${'$'}1:${'$'}H${'$'}$callRows</definedName></definedNames>
+<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Calls!${'$'}A${'$'}1:${'$'}${XlsxExporter.colName(Columns.HEADERS.size - 1)}${'$'}$callRows</definedName></definedNames>
 </workbook>"""
 
     private fun workbookRels(sheets: Int) = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

@@ -17,13 +17,17 @@ import java.time.ZoneId
  * Sends calls and messages to a Google Apps Script web app (apps-script/Code.gs), which appends them
  * to a Google Sheet. The script skips rows it already has, so re-sending is harmless.
  *
- * Works with both scripts: version 1 (calls only, one phone per sheet) ignores the phone and is
- * never sent messages; version 2 also stores which phone each row came from, and messages.
+ * Works with every script: version 1 (calls only, one phone per sheet) ignores the phone and is
+ * never sent messages; version 2 also stores which phone each row came from, and messages; version 3
+ * also stores the app of a call, so only it is sent WhatsApp calls.
  */
 object SheetsUploader {
 
     /** The first script that stores messages and the phone of each row. */
     const val MESSAGES_VERSION = 2
+
+    /** The first script with an App column. Older ones would store a WhatsApp call as if it were a phone call. */
+    const val APP_CALLS_VERSION = 3
 
     /** [added] rows were new in the sheet; [version] is the script's version (1 for the old script, which doesn't say). */
     data class Reply(

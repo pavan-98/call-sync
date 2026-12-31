@@ -120,6 +120,28 @@ object Actions {
         "Open Settings → Apps → Call Sync → Notifications",
     )
 
+    /** Android's switch for notification access: Call Sync's own page on Android 11 and later, else the list of apps. */
+    fun openNotificationAccess(context: Context) {
+        val list = Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val own = Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(
+                    AndroidSettings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                    com.callsync.app.appcalls.WhatsAppCallListener.component(context).flattenToString(),
+                )
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                context.startActivity(own)
+                return
+            } catch (e: ActivityNotFoundException) {
+                // Some phones don't have that page: open the list.
+            } catch (e: SecurityException) {
+                // The same.
+            }
+        }
+        start(context, list, "Open Settings and search for Notification access")
+    }
+
     /** Android's page for this app, where permissions can be allowed. */
     fun openAppSettings(context: Context) = start(
         context,

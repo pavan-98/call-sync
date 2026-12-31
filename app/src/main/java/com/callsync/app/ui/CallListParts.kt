@@ -186,14 +186,15 @@ fun CallRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val detail = listOfNotNull(
-                    call.number.takeIf { call.name.isNotBlank() },
+                    call.number.takeIf { call.name.isNotBlank() && (call.app.isEmpty() || call.dialable) },
                     call.type.ifBlank { null },
+                    call.app.ifBlank { null },
                 ).joinToString(" · ")
                 Text(
                     detail,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (call.app.isEmpty()) 1 else 2, // number, type and app don't always fit in one
                     overflow = TextOverflow.Ellipsis,
                 )
             }

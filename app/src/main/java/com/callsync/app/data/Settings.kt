@@ -265,6 +265,21 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("asked_messages", false)
         set(v) = prefs.edit { putBoolean("asked_messages", v) }
 
+    /** Host: also record WhatsApp calls, from WhatsApp's notifications (needs notification access). */
+    var syncWhatsAppCalls: Boolean
+        get() = prefs.getBoolean("sync_whatsapp_calls", false)
+        set(v) = prefs.edit { putBoolean("sync_whatsapp_calls", v) }
+
+    /** Host: how many calls made with other apps the file holds. More in the database: write the file again. */
+    var fileAppCalls: Int
+        get() = prefs.getInt("file_app_calls", 0)
+        set(v) = prefs.edit { putInt("file_app_calls", v) }
+
+    /** Host: when Android last connected Call Sync to the notifications; 0 = never. */
+    var notificationsConnectedAt: Long
+        get() = prefs.getLong("notifications_connected_at", 0L)
+        set(v) = prefs.edit { putLong("notifications_connected_at", v) }
+
     /** Host: put the text messages in the Excel, CSV or PDF file too. */
     var fileIncludesMessages: Boolean
         get() = prefs.getBoolean("file_includes_messages", false)

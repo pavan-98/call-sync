@@ -47,14 +47,14 @@ Use the share link (`docs.google.com/spreadsheets/…`) on receivers, not the `/
 
 ## Updating the script on a sheet you already use
 
-Sheets set up with an older Call Sync script keep working, but can't store text messages or several phones. To update the **same** sheet, without losing anything:
+Sheets set up with an older Call Sync script keep working, but can't store everything: version 1 has no text messages or several phones, and versions 1 and 2 have no WhatsApp calls (they wait on the host until you update). The host screen shows which version your sheet has. To update the **same** sheet, without losing anything:
 
 1. Open the sheet and go to **Extensions → Apps Script**.
 2. Select all the old code, delete it, and paste the new script. If you had set a `TOKEN`, set the same one again. Click **Save**.
-3. Choose **setup** in the function list at the top and click **Run** (allow access if asked). This adds the columns *Phone* and *Phone ID* and a *Messages* tab. It's optional: the next upload does it too.
+3. Choose **setup** in the function list at the top and click **Run** (allow access if asked). This adds the columns that are missing (*Phone*, *Phone ID*, *App*) and a *Messages* tab. It's optional: the next upload does it too.
 4. Click **Deploy → Manage deployments**, then the pencil icon, choose **Version: New version** and click **Deploy**. The URL stays the same, so nothing changes in the app.
 
-On the next sync the host sends its calls once more; the script marks the rows it already has as that phone's instead of adding them again.
+If the old script was version 1, the host sends its calls once more on the next sync; the script marks the rows it already has as that phone's instead of adding them again.
 
 Don't use *New deployment* when updating: it gives a new URL, which you would have to paste into every phone again.
 

@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * file hold the complete history.
  */
 class CallDatabase private constructor(context: Context) :
-    SQLiteOpenHelper(context, "calls.db", null, 2) {
+    SQLiteOpenHelper(context, "calls.db", null, 3) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -24,6 +24,7 @@ class CallDatabase private constructor(context: Context) :
                 type INTEGER NOT NULL,
                 duration INTEGER NOT NULL,
                 uploaded INTEGER NOT NULL DEFAULT 0,
+                app TEXT NOT NULL DEFAULT '',
                 UNIQUE(date, number)
             )
             """.trimIndent()
@@ -31,9 +32,10 @@ class CallDatabase private constructor(context: Context) :
         createMessages(db)
     }
 
-    /** Version 2 (1.6.0) added text messages; the calls are kept as they are. */
+    /** Version 2 (1.6.0) added text messages, version 3 (1.7.0) the app of a call; the calls are kept as they are. */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) createMessages(db)
+        if (oldVersion < 3) db.execSQL("ALTER TABLE calls ADD COLUMN app TEXT NOT NULL DEFAULT ''")
     }
 
     private fun createMessages(db: SQLiteDatabase) {
@@ -66,6 +68,7 @@ class CallDatabase private constructor(context: Context) :
                     put("name", r.name)
                     put("type", r.type)
                     put("duration", r.durationSec)
+                    put("app", r.app)
                 }
                 if (db.insertWithOnConflict("calls", null, values, SQLiteDatabase.CONFLICT_IGNORE) != -1L) {
                     added++
@@ -86,8 +89,29 @@ class CallDatabase private constructor(context: Context) :
     /** All calls, newest first. */
     fun all(): List<CallRecord> = query(null, null, "date DESC", null).map { it.second }
 
-    /** Calls not yet sent to Google Sheets, oldest first. */
-    fun pendingUpload(limit: Int): List<Pair<Long, CallRecord>> = query("uploaded = 0", null, "date ASC", limit)
+    /** Calls not yet sent to Google Sheets, oldest first; those made with other apps only with [appCalls]. */
+    fun pendingUpload(limit: Int, appCalls: Boolean = true): List<Pair<Long, CallRecord>> =
+        query(if (appCalls) "uploaded = 0" else "uploaded = 0 AND app = ''", null, "date ASC", limit)
+
+    // ---- Calls made with other apps (WhatsApp) ----
+
+    fun appCallCount(): Int = count("SELECT COUNT(*) FROM calls WHERE app != ''")
+
+    fun pendingAppCallCount(): Int = count("SELECT COUNT(*) FROM calls WHERE app != '' AND uploaded = 0")
+
+    /** Whether a missed call with another app from [number] or [name] is stored within [windowMs] of [date]. */
+    fun hasMissedAppCall(date: Long, number: String, name: String, windowMs: Long): Boolean =
+        query(
+            "app != '' AND type = ${CallTypes.MISSED} AND date BETWEEN ? AND ? AND number = ? AND name = ?",
+            arrayOf((date - windowMs).toString(), (date + windowMs).toString(), number, name), "date ASC", 1,
+        ).isNotEmpty()
+
+    /** The number of the contact called [name], from phone calls; null when they don't agree on one. */
+    fun numberOf(name: String): String? {
+        val numbers = query("app = '' AND name = ?", arrayOf(name), "date DESC", null).map { it.second.number }
+            .filter { n -> n.any { it.isDigit() } }
+        return numbers.firstOrNull()?.takeIf { numbers.distinctBy(com.callsync.app.contact.PhoneNumbers::key).size == 1 }
+    }
 
     fun markUploaded(ids: List<Long>) {
         if (ids.isEmpty()) return
@@ -181,7 +205,7 @@ class CallDatabase private constructor(context: Context) :
     /** Contact names from the calls, by [PhoneNumbers.key]; the newest call with a name wins. */
     fun callNames(): Map<String, String> {
         val names = HashMap<String, String>()
-        readableDatabase.rawQuery("SELECT number, name FROM calls WHERE name != '' ORDER BY date ASC", null).use { c ->
+        readableDatabase.rawQuery("SELECT number, name FROM calls WHERE name != '' AND app = '' ORDER BY date ASC", null).use { c ->
             while (c.moveToNext()) names[com.callsync.app.contact.PhoneNumbers.key(c.getString(0))] = c.getString(1)
         }
         return names
@@ -218,22 +242,23 @@ class CallDatabase private constructor(context: Context) :
     private fun count(sql: String): Int = readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
     /**
-     * The newest call up to [notAfter]; 0 if there is none. Pass the current time: a call made while the
+     * The newest phone call up to [notAfter]; 0 if there is none. Calls made with other apps don't count:
+     * they aren't in the call log, so they say nothing about how far it was read. Pass the current time: a call made while the
      * phone's clock was wrong can be dated in the future, and must not count as the newest call read.
      */
-    fun latestDate(notAfter: Long): Long = latest("calls", notAfter)
+    fun latestDate(notAfter: Long): Long = latest("calls", notAfter, "app = ''")
 
     /** Calls dated after [time]. */
     fun callsAfter(time: Long): Int = count("SELECT COUNT(*) FROM calls WHERE date > $time")
 
-    private fun latest(table: String, notAfter: Long): Long =
-        readableDatabase.rawQuery("SELECT MAX(date) FROM $table WHERE date <= $notAfter", null).use {
+    private fun latest(table: String, notAfter: Long, where: String = "1"): Long =
+        readableDatabase.rawQuery("SELECT MAX(date) FROM $table WHERE date <= $notAfter AND $where", null).use {
             if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L
         }
 
     private fun query(where: String?, args: Array<String>?, order: String, limit: Int?): List<Pair<Long, CallRecord>> =
         readableDatabase.query(
-            "calls", arrayOf("id", "date", "number", "name", "type", "duration"),
+            "calls", arrayOf("id", "date", "number", "name", "type", "duration", "app"),
             where, args, null, null, order, limit?.toString(),
         ).use { c ->
             val list = ArrayList<Pair<Long, CallRecord>>(c.count)
@@ -244,6 +269,7 @@ class CallDatabase private constructor(context: Context) :
                     name = c.getString(3),
                     type = c.getInt(4),
                     durationSec = c.getLong(5),
+                    app = c.getString(6),
                 )
             }
             list
